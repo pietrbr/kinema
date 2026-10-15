@@ -80,6 +80,15 @@
 		\ifdefined\tikzexternaldisable\tikzexternaldisable\fi
 		\ifdefined\standaloneconfig\standaloneconfig{mode=tex}\fi
 		\kn@graphics}
+	% In DVI mode, pdfTeX and LuaTeX measure saved positions from a page of
+	% \pdfpageheight or \pageheight, which keep the format's paper size, so remember
+	% picture would place current page off a different Beamer paper.
+	\AtBeginDocument{%
+		\ifdefined\pdfpageheight
+			\pdfpagewidth=\paperwidth \pdfpageheight=\paperheight
+		\else
+			\pagewidth=\paperwidth \pageheight=\paperheight
+		\fi}
 	% beamerbaseboxes sets the body color of a rounded box into \bmb@colorbox, outside
 	% any picture, and unboxes it later inside one. The SVG driver opens a <g> for that
 	% color and counts it in \pgf@sys@svg@scopecount, so move the count with the box,

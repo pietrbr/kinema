@@ -1,9 +1,11 @@
-"""Build decks with PDF figures (each converter, none, each rejected option) and rounded blocks.
+"""Build decks with PDF figures (each converter, none, each rejected option), rounded blocks, and a
+page-anchored shading.
 
 Usage: uv run --no-project python tests/check_build.py
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +17,7 @@ SCRIPT = ROOT / "scripts" / "kinema" / "kinema.lua"
 FIGURE = ROOT / "tests" / "fixtures" / "figure.pdf"
 TEX_TOOLS = ("texlua", "latex", "dvisvgm", "kpsewhich", "extractbb")
 CONVERTERS = ("pdftocairo", "pdf2svg")
+ENGINES = ("latex", "dvilualatex")
 REJECTED_OPTIONS = {"natwidth=20bp": "natheight option", "pagebox=mediabox": "crop box"}
 DECK = r"""\documentclass{{beamer}}
 \usepackage{{kinema}}
@@ -32,6 +35,20 @@ ROUNDED_DECK = r"""\documentclass{beamer}
 \begin{frame}{Rounded block}\begin{block}{Title}Body\end{block}\end{frame}
 \end{document}
 """
+PAGE_BP = (362.835, 272.126)
+BP_TO_PT = 72.27 / 72
+TOLERANCE = 0.5
+PAGE_SHADING_DECK = r"""\documentclass{beamer}
+\usepackage{kinema}
+\setbeamertemplate{background canvas}{\tikz[remember picture, overlay]
+	\shade[top color=red, bottom color=blue]
+	(current page.south west) rectangle (current page.north east);}
+\begin{document}
+\begin{frame}{Shaded page}Text\end{frame}
+\end{document}
+"""
+VIEWBOX = re.compile(r"<svg [^>]*viewBox='[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)'")
+SHADING_CENTER = re.compile(r"matrix\(1,0,0,1,([-\d.]+),([-\d.]+)\)'>\s*<g transform='matrix")
 
 
 def tool_path(tmp: Path, tools: tuple[str, ...]) -> str:
@@ -48,18 +65,43 @@ def tool_path(tmp: Path, tools: tuple[str, ...]) -> str:
 
 
 def build(
-    tmp: Path, path: str, options: str = "width=3cm", source: str | None = None
+    tmp: Path,
+    path: str,
+    options: str = "width=3cm",
+    source: str | None = None,
+    engine: str = "latex",
 ) -> subprocess.CompletedProcess:
     deck = tmp / "deck.tex"
     deck.write_text(source or DECK.format(options=options))
     shutil.rmtree(tmp / "deck.kinema", ignore_errors=True)
-    cmd = ["texlua", str(SCRIPT), str(deck)]
+    cmd = ["texlua", str(SCRIPT), f"--engine={engine}", str(deck)]
     return subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "PATH": path})
 
 
 def has_svg_figure(tmp: Path) -> bool:
     html = tmp / "deck.html"
     return html.exists() and "image/svg+xml" in html.read_text()
+
+
+def off(match: re.Match | None, want: tuple[float, float]) -> bool:
+    return not match or any(abs(float(got) - w) > TOLERANCE for got, w in zip(match.groups(), want))
+
+
+def page_shading_problems(html: str, engine: str) -> list[str]:
+    """The page SVG must span the paper and the shading must sit at the page center."""
+    problems = []
+    size = VIEWBOX.search(html)
+    if off(size, PAGE_BP):
+        problems.append(
+            f"page shading, {engine}: viewBox {size and size.groups()}, expected {PAGE_BP}"
+        )
+    center = SHADING_CENTER.search(html)
+    want = (PAGE_BP[0] * BP_TO_PT / 2, -PAGE_BP[1] * BP_TO_PT / 2)
+    if off(center, want):
+        problems.append(
+            f"page shading, {engine}: center {center and center.groups()}, expected {want}"
+        )
+    return problems
 
 
 def main() -> int:
@@ -85,6 +127,12 @@ def main() -> int:
         for fill in BLOCK_FILLS:
             if html.count(fill) < 2:
                 problems.append(f"rounded block: {fill} fills only one part, the cap is black")
+        for engine in ENGINES:
+            result = build(tmp, os.environ["PATH"], source=PAGE_SHADING_DECK, engine=engine)
+            if result.returncode != 0:
+                problems.append(f"page shading, {engine}: the build failed\n{result.stderr}")
+                continue
+            problems += page_shading_problems((tmp / "deck.html").read_text(), engine)
     print("\n".join(problems) or "ok")
     return 1 if problems else 0
 

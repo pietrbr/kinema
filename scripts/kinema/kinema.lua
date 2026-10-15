@@ -218,7 +218,7 @@ end
 
 local function run_dvisvgm(stem, outdir)
   log("converting the DVI pages to SVG")
-  local ok, output = capture(string.format("dvisvgm --page=1- --no-fonts -o %s %s",
+  local ok, output = capture(string.format("dvisvgm --page=1- --no-fonts --bbox=papersize -o %s %s",
     quote(outdir .. "/" .. stem .. "-%p.svg"), quote(outdir .. "/" .. stem .. ".dvi")))
   local page, page_lines = "?", {}
   for line in output:gmatch("[^\n]+") do
