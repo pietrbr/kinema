@@ -329,7 +329,16 @@ four runs in total. If the references still change after four runs, it prints a
 warning. It then runs
 \cmd{dvisvgm} once.
 
-If your deck needs LuaLaTeX, use the \cmd{dvilualatex} engine:
+If the first lines of the source contain \cmd{\% !TeX program = lualatex},
+\cmd{kinema} uses the \cmd{dvilualatex} engine. If a \cmd{latexmkrc} or
+\cmd{.latexmkrc} next to the source adds directories with
+\cmd{ensure\_path('TEXINPUTS', ...)}, \cmd{kinema} adds them to the TeX search path
+too. It reads only these lines and does not run the file.
+
+To build the deck and open it in the present window in one step, run
+\cmd{kinema --present talk.tex}.
+
+To choose the engine yourself, use \cmd{--engine}:
 \begin{lstlisting}
 kinema --engine=dvilualatex talk.tex
 \end{lstlisting}
@@ -429,6 +438,9 @@ window to the projector and the notes window to your screen.
 
 If you reload the main window, press \cmd{n} again to connect the notes window.
 
+In the present window, \cmd{n} opens the notes window as a second macOS window
+with a title bar. Closing it hides it, and \cmd{n} shows it again.
+
 \subsection{The present window}
 
 On macOS, \cmd{kinema --present} opens a deck that you built before in a window
@@ -483,8 +495,6 @@ no network connection.
 	\item Text outside the picture does not take part in a staged morph or a camera
 	      zoom. It cross-fades with the new page.
 	\item PDF figures need \cmd{pdftocairo} or an SVG copy. EPS figures do not appear in the HTML deck.
-	\item The present window cannot open the notes window. Open the deck in a
-	      browser to use notes.
 	\item With the \cmd{notes} option, the note page does not show the slide
 	      thumbnail of the Beamer default note page.
 	\item The build was not tested on Windows or with \cmd{fontspec} fonts.

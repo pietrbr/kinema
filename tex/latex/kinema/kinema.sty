@@ -8,7 +8,8 @@
 % Each key marks a TikZ scope; kinema-viewer.js animates scopes that share a name on
 % consecutive pages. The keys emit SVG only under the dvisvgm driver, which the
 % kinema build selects; every other driver ignores them. Under that driver, TikZ
-% externalization is off, \includestandalone reads the figure source, and each PDF
+% externalization is off, \includestandalone reads the figure source, or its PDF in
+% mode=image, and each PDF
 % figure is listed in \jobname.knpdf and replaced by the SVG that the build makes
 % from it in \knoutdir, because dvisvgm cannot read PDF files on its own.
 \def\kn@driver{pgfsys-dvisvgm.def}
@@ -31,6 +32,8 @@
 	\def\kn@noeps#1{\PackageError{kinema}{The HTML deck cannot show #1.
 			Convert it to PDF or SVG}{}}
 	\def\kn@cropbox{cropbox}
+	\def\kn@eps{.eps}
+	\def\kn@standalonepdf{\ifx\sa@graphicext\kn@eps\def\sa@graphicext{.pdf}\fi}
 	\def\kn@nocrop#1#2{\PackageError{kinema}{The HTML deck does not support the
 			#2 option of \string\includegraphics\space for #1. Crop the PDF file itself,
 			for example with pdfcrop, and remove the option}{}}
@@ -81,7 +84,7 @@
 	\ifdefined\Ginclude@pdf\kn@graphics\fi
 	\AtBeginDocument{%
 		\ifdefined\tikzexternaldisable\tikzexternaldisable\fi
-		\ifdefined\standaloneconfig\standaloneconfig{mode=tex}\fi
+		\ifdefined\standaloneconfig\standaloneconfig{mode=tex}\kn@standalonepdf\fi
 		\kn@graphics}
 	% In DVI mode, pdfTeX and LuaTeX measure saved positions from a page of
 	% \pdfpageheight or \pageheight, which keep the format's paper size, so remember

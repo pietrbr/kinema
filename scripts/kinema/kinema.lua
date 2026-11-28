@@ -1,6 +1,6 @@
 #!/usr/bin/env texlua
 -- kinema: build a self-contained HTML deck from a Beamer source.
--- Usage: kinema [--engine=latex|dvilualatex] <file.tex> | --present <file.html>
+-- Usage: kinema [--engine=latex|dvilualatex] [--present] <file.tex> | --present <file.html>
 
 local lfs = require("lfs")
 local mime = require("mime")
@@ -10,7 +10,9 @@ local MAX_LATEX_RUNS = 4
 local SVG_PREFIX = "kn-"
 local ERROR_LINES = 12
 local ENGINES = { latex = true, dvilualatex = true }
-local USAGE = "usage: kinema [--engine=latex|dvilualatex] <file.tex> | --present <file.html>"
+local USAGE = "usage: kinema [--engine=latex|dvilualatex] [--present] <file.tex> | --present <file.html>"
+local MAGIC_ENGINES = { lualatex = "dvilualatex", pdflatex = "latex", latex = "latex", dvilualatex = "dvilualatex" }
+local LATEXMKRC = { "latexmkrc", ".latexmkrc" }
 local HTML_SETUP = [[\def\pgfsysdriver{pgfsys-dvisvgm.def}]]
   .. [[\PassOptionsToPackage{dvisvgm}{graphicx}\PassOptionsToPackage{dvisvgm}{xcolor}]]
 
@@ -260,39 +262,49 @@ local function present(html)
   os.exit(ok and 0 or 1)
 end
 
-local function main()
-  local engine = "latex"
-  local tex
-  for i, a in ipairs(arg) do
-    local e = a:match("^%-%-engine=(.+)$")
-    if a == "--present" then
-      present(arg[i + 1] or fail(USAGE))
-    elseif e then
-      engine = e
-    elseif a:sub(1, 1) == "-" then
-      fail("unknown option " .. a)
-    else
-      tex = a
+local function magic_engine(tex)
+  local head = read(tex):sub(1, 2000):lower()
+  local program = head:match("%%%s*!%s*tex%s+program%s*=%s*(%w+)")
+    or head:match("%%%s*!%s*tex%s+ts%-program%s*=%s*(%w+)")
+  if program and not MAGIC_ENGINES[program] then
+    log("the HTML build cannot use " .. program .. "; using latex")
+  end
+  return MAGIC_ENGINES[program] or "latex"
+end
+
+-- shortcut: reads only ensure_path('TEXINPUTS', ...) lines of latexmkrc, not Perl code.
+local function latexmk_inputs(srcdir)
+  local paths = {}
+  for _, name in ipairs(LATEXMKRC) do
+    for line in read_optional(srcdir .. "/" .. name):gmatch("[^\n]+") do
+      local args = line:match("^%s*ensure_path%(%s*['\"]TEXINPUTS['\"]%s*,(.*)%)")
+      for path in (args or ""):gmatch("['\"]([^'\"]+)['\"]") do
+        if not path:find("$", 1, true) then
+          paths[#paths + 1] = path
+        end
+      end
     end
   end
-  if not ENGINES[engine] then
-    fail("unsupported engine " .. engine .. "; use latex or dvilualatex")
-  end
-  if not tex then
-    fail(USAGE)
-  end
+  return paths
+end
+
+local function build(tex, engine)
   if not exists(tex) then
     fail("no such file: " .. tex)
   end
   local srcdir = physical_dir(tex)
   lfs.chdir(srcdir)
   local stem = tex:match("([^/]+)%.tex$") or fail("expected a .tex file")
+  engine = engine or magic_engine(stem .. ".tex")
   local outdir = srcdir .. "/" .. stem .. ".kinema"
   lfs.mkdir(outdir)
+  local inputs = latexmk_inputs(srcdir)
   local sty = SCRIPT_DIR .. "/../../tex/latex/kinema"
   if exists(sty .. "/kinema.sty") then
-    os.setenv("TEXINPUTS", sty .. "//:" .. (os.getenv("TEXINPUTS") or ""))
+    table.insert(inputs, 1, sty .. "//")
   end
+  inputs[#inputs + 1] = os.getenv("TEXINPUTS") or ""
+  os.setenv("TEXINPUTS", table.concat(inputs, ":"))
 
   os.remove(outdir .. "/" .. stem .. ".dvi")
   local bbl = srcdir .. "/" .. stem .. ".bbl"
@@ -321,6 +333,36 @@ local function main()
   local out = srcdir .. "/" .. stem .. ".html"
   write(out, html)
   print(out .. " (" .. #markup .. " pages)")
+  return out
+end
+
+local function main()
+  local engine, file, presenting
+  for _, a in ipairs(arg) do
+    local e = a:match("^%-%-engine=(.+)$")
+    if a == "--present" then
+      presenting = true
+    elseif e then
+      engine = e
+    elseif a:sub(1, 1) == "-" then
+      fail("unknown option " .. a)
+    else
+      file = a
+    end
+  end
+  if engine and not ENGINES[engine] then
+    fail("unsupported engine " .. engine .. "; use latex or dvilualatex")
+  end
+  if not file then
+    fail(USAGE)
+  end
+  if presenting and not file:lower():match("%.tex$") then
+    present(file)
+  end
+  local html = build(file, engine)
+  if presenting then
+    present(html)
+  end
 end
 
 main()

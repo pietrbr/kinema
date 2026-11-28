@@ -15,6 +15,12 @@ ObjC.registerSubclass({
 });
 
 let presentWindow = null;
+let deckView = null;
+let notesWindow = null;
+let notesView = null;
+let deckPath = "";
+let lastPage = 0;
+let menuTarget = null;
 
 function followMouse() {
   const start = $.NSEvent.mouseLocation;
@@ -35,16 +41,105 @@ function followMouse() {
   );
 }
 
+function evalIn(view, js) {
+  view.evaluateJavaScriptCompletionHandler(js, () => {});
+}
+
+function notesScreen() {
+  const screens = $.NSScreen.screens;
+  for (let i = 0; i < screens.count; i++) {
+    if (!screens.objectAtIndex(i).isEqual(presentWindow.screen)) {
+      return screens.objectAtIndex(i);
+    }
+  }
+  return presentWindow.screen;
+}
+
+function openNotes(page) {
+  lastPage = page;
+  if (notesWindow) {
+    notesWindow.makeKeyAndOrderFront(null);
+    notesWindow.makeFirstResponder(notesView);
+    evalIn(notesView, `window.kinemaNotes(${page})`);
+    return;
+  }
+  notesWindow = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
+    notesScreen().visibleFrame,
+    $.NSWindowStyleMaskTitled | $.NSWindowStyleMaskClosable |
+      $.NSWindowStyleMaskMiniaturizable | $.NSWindowStyleMaskResizable,
+    $.NSBackingStoreBuffered,
+    false,
+  );
+  notesWindow.releasedWhenClosed = false;
+  notesWindow.title = $("Notes");
+  notesView = deckWebView(`notes&page=${page + 1}`);
+  notesWindow.contentView = notesView;
+  notesWindow.makeKeyAndOrderFront(null);
+  notesWindow.makeFirstResponder(notesView);
+}
+
+function onMessage(_controller, message) {
+  const body = ObjC.deepUnwrap(message.body);
+  if (body === "drag") {
+    followMouse();
+  } else if (body?.kinema === "notes") {
+    openNotes(Number(body.page));
+  } else if (body?.kinema === "page") {
+    lastPage = Number(body.page);
+    if (notesView) {
+      evalIn(notesView, `window.kinemaNotes(${lastPage})`);
+    }
+  } else if (body?.kinema === "hello" && notesView) {
+    evalIn(notesView, `window.kinemaNotes(${lastPage})`);
+  } else if (body?.kinema === "go") {
+    evalIn(deckView, `window.kinema.go(${Number(body.delta)})`);
+  }
+}
+
 ObjC.registerSubclass({
-  name: "KinemaDrag",
+  name: "KinemaMenu",
+  superclass: "NSObject",
+  methods: {
+    "closeWindow:": {
+      types: ["void", ["id"]],
+      implementation: () => {
+        if (notesWindow?.isKeyWindow) {
+          notesWindow.orderOut(null);
+          return;
+        }
+        $.NSApplication.sharedApplication.terminate(null);
+      },
+    },
+  },
+});
+
+ObjC.registerSubclass({
+  name: "KinemaMessages",
   superclass: "NSObject",
   methods: {
     "userContentController:didReceiveScriptMessage:": {
       types: ["void", ["id", "id"]],
-      implementation: followMouse,
+      implementation: onMessage,
     },
   },
 });
+
+function deckWebView(query) {
+  const config = $.WKWebViewConfiguration.alloc.init;
+  config.userContentController.addScriptMessageHandlerName(
+    $.KinemaMessages.alloc.init,
+    "kinema",
+  );
+  const web = $.WKWebView.alloc.initWithFrameConfiguration($.NSZeroRect, config);
+  web.autoresizingMask = $.NSViewWidthSizable | $.NSViewHeightSizable;
+  const file = $.NSURL.fileURLWithPath(deckPath);
+  const parts = $.NSURLComponents.componentsWithURLResolvingAgainstBaseURL(file, false);
+  if (query) {
+    parts.query = $(query);
+  }
+  web.loadFileURLAllowingReadAccessToURL(parts.URL, file.URLByDeletingLastPathComponent);
+  return web;
+}
 
 function slideSize(path) {
   const html = $.NSString.stringWithContentsOfFileEncodingError(
@@ -77,15 +172,16 @@ function frameFor(slide) {
 }
 
 function appMenu() {
+  menuTarget = $.KinemaMenu.alloc.init;
   const bar = $.NSMenu.alloc.init;
   const item = $.NSMenuItem.alloc.init;
   const menu = $.NSMenu.alloc.init;
   menu.addItem(
     $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent("Quit", "terminate:", "q"),
   );
-  menu.addItem(
-    $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent("Close", "terminate:", "w"),
-  );
+  const close = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent("Close", "closeWindow:", "w");
+  close.target = menuTarget;
+  menu.addItem(close);
   item.submenu = menu;
   bar.addItem(item);
   return bar;
@@ -96,6 +192,7 @@ function run(argv) {
     throw new Error("usage: kinema --present <deck.html>");
   }
   const path = $(argv[0]).stringByStandardizingPath.js;
+  deckPath = path;
   const slide = slideSize(path);
   const frame = frameFor(slide);
   const app = $.NSApplication.sharedApplication;
@@ -112,15 +209,8 @@ function run(argv) {
   win.contentAspectRatio = $.NSMakeSize(slide.width, slide.height);
 
   presentWindow = win;
-  const config = $.WKWebViewConfiguration.alloc.init;
-  config.userContentController.addScriptMessageHandlerName(
-    $.KinemaDrag.alloc.init,
-    "kinema",
-  );
-  const web = $.WKWebView.alloc.initWithFrameConfiguration($.NSZeroRect, config);
-  web.autoresizingMask = $.NSViewWidthSizable | $.NSViewHeightSizable;
-  const url = $.NSURL.fileURLWithPath(path);
-  web.loadFileURLAllowingReadAccessToURL(url, url.URLByDeletingLastPathComponent);
+  const web = deckWebView("");
+  deckView = web;
   win.contentView = web;
   win.makeKeyAndOrderFront(null);
   win.makeFirstResponder(web);

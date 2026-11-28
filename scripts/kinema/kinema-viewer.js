@@ -76,6 +76,7 @@
       const ss = String(s % 60).padStart(2, "0");
       timer.textContent = `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ""}${mm}:${ss}`;
     };
+    window.kinemaNotes = render;
     window.addEventListener("message", (ev) => {
       if (ev.source === window.opener && ev.data?.kinema === "page") {
         render(ev.data.page);
@@ -97,13 +98,22 @@
           : 0;
       if (delta) {
         ev.preventDefault();
-        window.opener?.postMessage({ kinema: "go", delta }, "*");
+        const message = { kinema: "go", delta };
+        if (nativeWindow) {
+          nativeWindow.postMessage(message);
+        } else {
+          window.opener?.postMessage(message, "*");
+        }
       }
     });
     render(startPage());
     tick();
     setInterval(tick, 1000);
-    window.opener?.postMessage({ kinema: "hello" }, "*");
+    if (nativeWindow) {
+      nativeWindow.postMessage({ kinema: "hello" });
+    } else {
+      window.opener?.postMessage({ kinema: "hello" }, "*");
+    }
   }
 
   if (HAS_NOTES && params.has("notes")) {
@@ -120,6 +130,10 @@
 
   function openNotes() {
     if (!HAS_NOTES) {
+      return;
+    }
+    if (nativeWindow) {
+      nativeWindow.postMessage({ kinema: "notes", page: current });
       return;
     }
     if (!notesWindow || notesWindow.closed) {
@@ -145,6 +159,10 @@
   }
 
   function tellNotes() {
+    if (nativeWindow && HAS_NOTES) {
+      nativeWindow.postMessage({ kinema: "page", page: current });
+      return;
+    }
     notesWindow?.postMessage({ kinema: "page", page: current }, "*");
   }
 
@@ -953,7 +971,7 @@
 
   document.body.dataset.fullscreen = String(Boolean(document.fullscreenEnabled));
   document.body.dataset.native = String(Boolean(nativeWindow));
-  document.body.dataset.notes = String(HAS_NOTES && !nativeWindow);
+  document.body.dataset.notes = String(HAS_NOTES);
   setupMarks();
   setMode(nativeWindow ? MODE.laser : MODE.normal);
   setCurrent(startPage());

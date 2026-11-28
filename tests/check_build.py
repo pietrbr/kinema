@@ -24,6 +24,13 @@ DECK = r"""\documentclass{{beamer}}
 \begin{{frame}}{{PDF figure}}\includegraphics[{options}]{{figure}}\end{{frame}}
 \end{{document}}
 """
+STANDALONE_DECK = r"""\documentclass{beamer}
+\usepackage{kinema}
+\usepackage{standalone}
+\begin{document}
+\begin{frame}{Standalone image}\includestandalone[mode=image,width=3cm]{figure}\end{frame}
+\end{document}
+"""
 BLOCK_FILLS = ("#12ab34", "#56cd78")
 ROUNDED_DECK = r"""\documentclass{beamer}
 \usepackage{kinema}
@@ -126,6 +133,9 @@ def main() -> int:
         result = build(tmp, tool_path(tmp, TEX_TOOLS + ("pdftocairo",)))
         if result.returncode != 0 or not has_svg_figure(tmp):
             problems.append(f"pdftocairo: no SVG figure in the deck\n{result.stderr}")
+        result = build(tmp, tool_path(tmp, TEX_TOOLS + ("pdftocairo",)), source=STANDALONE_DECK)
+        if result.returncode != 0 or not has_svg_figure(tmp):
+            problems.append(f"standalone mode=image: no SVG figure in the deck\n{result.stderr}")
         result = build(tmp, tool_path(tmp, TEX_TOOLS))
         if result.returncode == 0 or "cannot convert" not in result.stderr:
             problems.append(f"no converter: expected a conversion error\n{result.stderr}")
