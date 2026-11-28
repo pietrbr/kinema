@@ -140,38 +140,20 @@ local function run_latex(engine, stem, outdir)
 end
 
 local PDFTOCAIRO = "pdftocairo -svg -nocenter -noshrink -f %d -l %d %s %s"
-local PDF2SVG = "pdf2svg %s %s %d"
 
 local function pdf_to_svg(input, page, output)
-  local converters = {
-    string.format(PDFTOCAIRO, page, page, quote(input), quote(output)),
-    string.format(PDF2SVG, quote(input), quote(output), page),
-  }
-  local errors = {}
-  for _, cmd in ipairs(converters) do
-    local ok, output_text = capture(cmd)
-    if ok and exists(output) then
-      return nil
-    end
-    os.remove(output)
-    errors[#errors + 1] = cmd:match("^%S+") .. ": " .. output_text
+  local ok, output_text = capture(string.format(PDFTOCAIRO, page, page, quote(input), quote(output)))
+  if ok and exists(output) then
+    return nil
   end
-  return table.concat(errors, "\n")
+  os.remove(output)
+  return output_text
 end
 
 -- Converts the PDF figures that the package listed; returns how many SVG files it wrote.
 local function convert_pdfs(stem, srcdir, outdir)
   local converted = 0
   local wanted = {}
-  local stamp = outdir .. "/" .. SVG_PREFIX .. "converters.txt"
-  if read_optional(stamp) ~= PDFTOCAIRO .. "\n" .. PDF2SVG then
-    for file in lfs.dir(outdir) do
-      if file:sub(1, #SVG_PREFIX) == SVG_PREFIX and file:match("%.svg$") then
-        os.remove(outdir .. "/" .. file)
-      end
-    end
-    write(stamp, PDFTOCAIRO .. "\n" .. PDF2SVG)
-  end
   for line in read_optional(outdir .. "/" .. stem .. ".knpdf"):gmatch("[^\n]+") do
     local key, page, file = line:match("^(%x+) (%d+) (.+)$")
     if not key then
@@ -185,8 +167,8 @@ local function convert_pdfs(stem, srcdir, outdir)
     log("converting " .. file .. " (page " .. page .. ") to SVG")
     local errors = pdf_to_svg(find_image(file, srcdir), tonumber(page), outdir .. "/" .. name)
     if errors then
-      fail("cannot convert " .. file .. " (page " .. page .. ") to SVG. Install Poppler (pdftocairo) "
-        .. "or pdf2svg, or put an SVG copy next to the PDF and write \\includegraphics without "
+      fail("cannot convert " .. file .. " (page " .. page .. ") to SVG. Install Poppler (pdftocairo), "
+        .. "or put an SVG copy next to the PDF and write \\includegraphics without "
         .. "the extension.\n" .. errors)
     end
     converted = converted + 1

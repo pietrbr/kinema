@@ -59,9 +59,6 @@ function slideSize(path) {
   if (!m) {
     throw new Error("no slide in " + path + "; build it with kinema first");
   }
-  if (!html.includes('id="marks"')) {
-    throw new Error(path + " was built by an older kinema; build it again");
-  }
   const pages = html.includes("data-kn-notes") ? 2 : 1;
   return { width: Number(m[1]) / pages, height: Number(m[2]) };
 }

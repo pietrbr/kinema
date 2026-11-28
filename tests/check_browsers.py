@@ -1,18 +1,20 @@
 """Step through a built deck in several browser engines; report errors and save mid-transition screenshots.
 
-Usage: uv run --no-project --with playwright python tests/check_browsers.py <deck.html> <out-dir>
+Usage: uv run --no-project --with playwright python tests/check_browsers.py <deck.tex> <out-dir>
 """
 
 import sys
 from pathlib import Path
 
+from check_build import build_deck
 from playwright.sync_api import Error, sync_playwright
 
-BRAVE = Path("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser")
 VIEWPORT = {"width": 1280, "height": 720}
 MID = 0.5
 STEP_TIMEOUT_MS = 5000
 NATIVE_WINDOW = "window.webkit = { messageHandlers: { kinema: { postMessage() {} } } };"
+HAS_DRAWON = "document.querySelector('[data-kn-drawon] path') !== null"
+DRAWING = "[...document.querySelectorAll('[data-kn-drawon] path')].some((p) => p.style.strokeDasharray)"
 HIDDEN_IN_OVERLAY = (
     "[...document.querySelectorAll('#overlay *')]"
     ".filter((e) => getComputedStyle(e).visibility === 'hidden').length"
@@ -20,10 +22,7 @@ HIDDEN_IN_OVERLAY = (
 
 
 def launchers(p):
-    yield "chromium", lambda: p.chromium.launch()
     yield "chrome", lambda: p.chromium.launch(channel="chrome")
-    if BRAVE.exists():
-        yield "brave", lambda: p.chromium.launch(executable_path=str(BRAVE))
     yield "firefox", lambda: p.firefox.launch()
     yield "webkit", lambda: p.webkit.launch()
 
@@ -89,10 +88,11 @@ def check_notes(browser, url: str) -> list[str]:
     return errors
 
 
-def main(deck: Path, out: Path) -> int:
+def main(tex: Path, out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
-    url = deck.as_uri()
+    url = build_deck(tex).as_uri()
     failed = False
+    checked = 0
     with sync_playwright() as p:
         for name, launch in launchers(p):
             try:
@@ -106,12 +106,16 @@ def main(deck: Path, out: Path) -> int:
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(url)
             count = page.evaluate("document.querySelectorAll('.page').length")
+            drawn = False
             for start in range(1, count):
                 page.goto(f"{url}?page={start}&freeze={MID}")
                 page.keyboard.press("ArrowRight")
                 page.screenshot(path=out / f"{name}-{start:02d}to{start + 1:02d}.png")
                 if page.evaluate(HIDDEN_IN_OVERLAY):
                     errors.append(f"hidden overlay element in transition {start}->{start + 1}")
+                drawn |= page.evaluate(DRAWING)
+            if page.evaluate(HAS_DRAWON) and not drawn:
+                errors.append("no drawon path was drawn stroke by stroke")
             try:
                 ends = walk(page, url, count)
                 page.keyboard.press("?")
@@ -127,8 +131,12 @@ def main(deck: Path, out: Path) -> int:
                 errors.append(f"navigation stopped: {exc.message.splitlines()[0]}")
             ok = ends == [count, 1] and not errors
             failed |= not ok
+            checked += 1
             print(f"{name:9s} {browser.version:16s} pages={count} ends={ends} errors={errors}")
             browser.close()
+    if checked == 0:
+        print("no browser ran")
+        return 1
     return 1 if failed else 0
 
 

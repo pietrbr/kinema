@@ -46,7 +46,7 @@ You build the PDF as usual, for example with `latexmk`. On Overleaf, upload `kin
 
 ## Requirements
 
-kinema needs only a TeX installation, TeX Live or MacTeX, which include `latex`, `dvisvgm`, and `texlua`. For PDF figures, the HTML build also needs `pdftocairo` (from Poppler) or `pdf2svg`. kinema was tested on macOS, in Brave, Chrome, Firefox, and WebKit.
+kinema needs only a TeX installation, TeX Live or MacTeX, which include `latex`, `dvisvgm`, and `texlua`. For PDF figures, the HTML build also needs `pdftocairo` (from Poppler). kinema was tested on macOS, in Chrome, Firefox, and WebKit.
 
 ## Documentation
 

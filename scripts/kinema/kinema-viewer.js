@@ -728,7 +728,7 @@
     for (const g of draws) {
       for (const el of g.querySelectorAll("path, use, image")) {
         const p = paint(el);
-        if (el.tagName === "path" && !p.fill && p.stroke) {
+        if (el.tagName === "path" && p.fill.raw === "none" && p.stroke.raw !== "none") {
           const len = el.getTotalLength();
           el.style.strokeDasharray = String(len);
           lines.push({ el, len });
@@ -791,7 +791,8 @@
 
   function setupMarks() {
     const slide = pages[0].querySelector("svg");
-    const { width } = slide.viewBox.baseVal;
+    const { width, height } = slide.viewBox.baseVal;
+    document.getElementById("deck").style.setProperty("--kn-ratio", `${width} / ${height}`);
     marks.setAttribute("viewBox", slide.getAttribute("viewBox"));
     ink.setAttribute("stroke-width", String(PEN_WIDTH * width));
     trail.setAttribute("stroke-width", String(LASER_RADIUS * width));

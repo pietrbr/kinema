@@ -1,4 +1,4 @@
-"""Build tests/fixtures/pdf-trim.tex with each converter and check the colors of each cropped page.
+"""Build tests/fixtures/pdf-trim.tex and check the colors of each cropped page.
 
 Usage: uv run --no-project --with playwright --with pillow python tests/check_crop.py
 """
@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 
 from check_browsers import VIEWPORT, launchers
-from check_build import CONVERTERS, SCRIPT, TEX_TOOLS, tool_path
+from check_build import SCRIPT, TEX_TOOLS, tool_path
 from PIL import Image
 from playwright.sync_api import Error, sync_playwright
 
@@ -57,29 +57,27 @@ def main() -> int:
     failed = False
     checked = 0
     with sync_playwright() as p, tempfile.TemporaryDirectory() as name:
-        for converter in CONVERTERS:
-            error = build(tool_path(Path(name), TEX_TOOLS + (converter,)))
-            if error:
-                print(f"{converter}: build failed\n{error}")
-                failed = True
+        error = build(tool_path(Path(name), TEX_TOOLS + ("pdftocairo",)))
+        if error:
+            print(f"build failed\n{error}")
+            failed = True
+        for browser_name, launch in launchers(p) if not error else ():
+            try:
+                browser = launch()
+            except Error as exc:
+                print(f"{browser_name:9s} skipped: {exc.message.splitlines()[0]}")
                 continue
-            for browser_name, launch in launchers(p):
-                try:
-                    browser = launch()
-                except Error as exc:
-                    print(f"{browser_name:9s} skipped: {exc.message.splitlines()[0]}")
-                    continue
-                try:
-                    problems = check_pages(browser.new_page(viewport=VIEWPORT))
-                except Error as exc:
-                    problems = [exc.message.splitlines()[0]]
-                finally:
-                    browser.close()
-                checked += 1
-                failed |= bool(problems)
-                print(f"{converter:10s} {browser_name:9s} {problems or 'ok'}")
+            try:
+                problems = check_pages(browser.new_page(viewport=VIEWPORT))
+            except Error as exc:
+                problems = [exc.message.splitlines()[0]]
+            finally:
+                browser.close()
+            checked += 1
+            failed |= bool(problems)
+            print(f"{browser_name:9s} {problems or 'ok'}")
     shutil.rmtree(DECK.with_suffix(".kinema"), ignore_errors=True)
-    if checked == 0:
+    if checked == 0 and not failed:
         print("no browser ran")
         return 1
     return 1 if failed else 0

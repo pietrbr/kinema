@@ -14,10 +14,15 @@
         background: #000;
         overflow: hidden;
       }
+      body {
+        display: grid;
+        place-items: center;
+      }
       #deck {
         position: relative;
-        width: 100vw;
-        height: 100vh;
+        width: min(100vw, calc(100vh * var(--kn-ratio, 4 / 3)));
+        aspect-ratio: var(--kn-ratio, 4 / 3);
+        overflow: hidden;
       }
       .page {
         position: absolute;

@@ -66,9 +66,9 @@ You need these programs:
 \begin{itemize}
 	\item TeX Live or MacTeX. \pkg{} uses \cmd{latex}, \cmd{dvisvgm}, and
 	      \cmd{texlua}, which both distributions include.
-	\item For PDF figures only: \cmd{pdftocairo} from Poppler, or \cmd{pdf2svg}.
+	\item For PDF figures only: \cmd{pdftocairo} from Poppler.
 	      Neither is part of a TeX distribution.
-	\item A current browser. \pkg{} was tested in Brave, Chrome, Firefox, and
+	\item A current browser. \pkg{} was tested in Chrome, Firefox, and
 	      WebKit, the engine of Safari.
 \end{itemize}
 
@@ -324,8 +324,9 @@ kinema talk.tex
 The command writes \cmd{talk.html} next to \cmd{talk.tex}. It keeps the
 intermediate files in the directory \cmd{talk.kinema/}, so they do not mix with
 the files of the PDF build. It runs \cmd{latex} again while the \cmd{.aux} file
-changes or the log asks for a rerun, with at most three runs in total. If the
-references still change after three runs, it prints a warning. It then runs
+changes, the log asks for a rerun, or it converted a PDF figure, with at most
+four runs in total. If the references still change after four runs, it prints a
+warning. It then runs
 \cmd{dvisvgm} once.
 
 If your deck needs LuaLaTeX, use the \cmd{dvilualatex} engine:
@@ -351,11 +352,11 @@ the HTML build handles figures in these ways:
 \begin{itemize}
 	\item PDF figures included with \cmd{\textbackslash includegraphics}: the
 	      package lists each PDF and page in \cmd{talk.kinema/talk.knpdf}.
-	      \cmd{kinema} converts each one to SVG with \cmd{pdftocairo} from Poppler,
-	      or with \cmd{pdf2svg} if \cmd{pdftocairo} fails, and runs LaTeX once more
+	      \cmd{kinema} converts each one to SVG with \cmd{pdftocairo} from Poppler
+	      and runs LaTeX once more
 	      to put the SVG files in place. The name of each SVG file contains a hash of
 	      the PDF content, so a changed PDF gets a new SVG. A conversion takes about
-	      40\,ms for a typical figure. If neither tool is installed, the build stops
+	      40\,ms for a typical figure. If \cmd{pdftocairo} is not installed, the build stops
 	      with an error.
 	\item TikZ pictures that use the \cmd{external} library: in the HTML build,
 	      \pkg{} turns externalization off, so TikZ draws each picture inline as SVG.
@@ -466,8 +467,7 @@ no network connection.
 	\cmd{getTotalLength}, \cmd{getPointAtLength}, \cmd{getBBox}, and
 	\cmd{getScreenCTM}, the \cmd{DOMMatrix} type, and \cmd{requestAnimationFrame}. It
 	does not use SMIL animation or the CSS \cmd{d} property, which browsers support
-	unevenly. The browser test passed in Chromium, Chrome, Brave, Firefox, and WebKit.
-	Brave and Chrome use the same engine.
+	unevenly. The browser test passed in Chrome, Firefox, and WebKit.
 \end{sloppypar}
 
 \section{Limits}
@@ -482,7 +482,7 @@ no network connection.
 	      text.
 	\item Text outside the picture does not take part in a staged morph or a camera
 	      zoom. It cross-fades with the new page.
-	\item PDF figures need \cmd{pdftocairo} or \cmd{pdf2svg}, or an SVG copy. EPS figures do not appear in the HTML deck.
+	\item PDF figures need \cmd{pdftocairo} or an SVG copy. EPS figures do not appear in the HTML deck.
 	\item The present window cannot open the notes window. Open the deck in a
 	      browser to use notes.
 	\item With the \cmd{notes} option, the note page does not show the slide
@@ -504,6 +504,7 @@ The repository contains these files:
 	\item[\cmd{doc/latex/kinema/}] this manual.
 	\item[\cmd{examples/}] the example deck, its outputs, and its \cmd{latexmkrc}.
 	\item[\cmd{tests/check\_browsers.py}] the browser test.
+	\item[\cmd{tests/check\_crop.py}] the crop test for PDF figures.
 	\item[\cmd{tests/check\_morph.py}, \cmd{tests/check\_build.py}] the morph test and the build test for PDF figures, rounded blocks, page-anchored pictures, and notes.
 	\item[\cmd{install.sh}] the install script.
 \end{description}
@@ -521,17 +522,22 @@ To build this manual, run \cmd{latexmk} in \cmd{doc/latex/kinema}. Its
 
 \subsection{Browser test}
 
-The browser test opens a deck in each browser through Playwright. It steps through
+The browser test builds a deck and opens it in Chrome, Firefox, and WebKit through
+Playwright. It steps through
 all pages forward and back, records console errors, and saves one screenshot in
 the middle of each transition. If a browser reports an error or does not reach the
 last page and back, the test exits with status 1. For a deck built with the
 \cmd{notes} option, the test also makes sure that the notes window follows the
-main window. The test needs \cmd{uv}:
+main window. If the deck has \cmd{drawon} groups, the test makes sure that their
+lines are drawn on. The morph test and the crop test also build their decks first.
+The tests need \cmd{uv}:
 \begin{lstlisting}
 uv run --no-project --with playwright \
-  playwright install chromium firefox webkit
+  playwright install firefox webkit
 uv run --no-project --with playwright \
-  python tests/check_browsers.py examples/showcase.html shots
+  python tests/check_browsers.py examples/showcase.tex shots
+uv run --no-project --with playwright \
+  python tests/check_browsers.py tests/fixtures/edge-cases.tex shots
 \end{lstlisting}
 
 \end{document}

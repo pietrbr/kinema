@@ -1,4 +1,4 @@
-"""Build decks with PDF figures (each converter, none, each rejected option), rounded blocks, a
+"""Build decks with PDF figures (pdftocairo, none, each rejected option), rounded blocks, a
 page-anchored shading, and notes.
 
 Usage: uv run --no-project python tests/check_build.py
@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "kinema" / "kinema.lua"
 FIGURE = ROOT / "tests" / "fixtures" / "figure.pdf"
 TEX_TOOLS = ("texlua", "latex", "dvisvgm", "kpsewhich", "extractbb")
-CONVERTERS = ("pdftocairo", "pdf2svg")
 ENGINES = ("latex", "dvilualatex")
 REJECTED_OPTIONS = {"natwidth=20bp": "natheight option", "pagebox=mediabox": "crop box"}
 DECK = r"""\documentclass{{beamer}}
@@ -70,6 +69,15 @@ def tool_path(tmp: Path, tools: tuple[str, ...]) -> str:
     return str(bindir)
 
 
+def build_deck(tex: Path) -> Path:
+    """Build a deck with the kinema of this repository and return its HTML file."""
+    shutil.rmtree(tex.with_suffix(".kinema"), ignore_errors=True)
+    result = subprocess.run(["texlua", str(SCRIPT), str(tex)], capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f"cannot build {tex}\n{result.stderr}")
+    return tex.with_suffix(".html")
+
+
 def build(
     tmp: Path,
     path: str,
@@ -115,10 +123,9 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as name:
         tmp = Path(name)
         shutil.copy(FIGURE, tmp / "figure.pdf")
-        for converter in CONVERTERS:
-            result = build(tmp, tool_path(tmp, TEX_TOOLS + (converter,)))
-            if result.returncode != 0 or not has_svg_figure(tmp):
-                problems.append(f"{converter} only: no SVG figure in the deck\n{result.stderr}")
+        result = build(tmp, tool_path(tmp, TEX_TOOLS + ("pdftocairo",)))
+        if result.returncode != 0 or not has_svg_figure(tmp):
+            problems.append(f"pdftocairo: no SVG figure in the deck\n{result.stderr}")
         result = build(tmp, tool_path(tmp, TEX_TOOLS))
         if result.returncode == 0 or "cannot convert" not in result.stderr:
             problems.append(f"no converter: expected a conversion error\n{result.stderr}")

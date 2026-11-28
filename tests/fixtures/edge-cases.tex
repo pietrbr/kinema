@@ -1,11 +1,12 @@
 % Decks with degenerate shapes and missing picture wrappers; tests/check_browsers.py must pass on the build.
 \documentclass{beamer}
-\usepackage{kinema}
+\usepackage[notes]{kinema}
 \setbeamertemplate{navigation symbols}{}
 
 \begin{document}
 
 \begin{frame}{Zero-height move and zero-length morph}
+	\note{A note for the notes window check.}
 	\begin{tikzpicture}
 		\useasboundingbox (-1,-1) rectangle (8,3);
 		\only<1>{\begin{scope}[move=line]\draw (0,0) -- (3,0);\end{scope}}

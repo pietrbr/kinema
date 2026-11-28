@@ -1,12 +1,13 @@
-"""Inspect the morph cases of tests/fixtures/morph-limits.html in the middle of each morph.
+"""Build tests/fixtures/morph-limits.tex and inspect its morph cases in the middle of each morph.
 
-Usage: uv run --no-project --with playwright python tests/check_morph.py tests/fixtures/morph-limits.html
+Usage: uv run --no-project --with playwright python tests/check_morph.py
 """
 
 import sys
 from pathlib import Path
 
 from check_browsers import launchers
+from check_build import build_deck
 from playwright.sync_api import Error, sync_playwright
 
 MID = 0.5
@@ -46,8 +47,11 @@ def check(page, url: str) -> list[str]:
     return problems
 
 
-def main(deck: Path) -> int:
-    url = deck.as_uri()
+DECK = Path(__file__).resolve().parent / "fixtures" / "morph-limits.tex"
+
+
+def main() -> int:
+    url = build_deck(DECK).as_uri()
     failed = False
     with sync_playwright() as p:
         for name, launch in launchers(p):
@@ -64,4 +68,4 @@ def main(deck: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]).resolve()))
+    sys.exit(main())
