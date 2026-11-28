@@ -67,8 +67,43 @@
         touch-action: none;
       }
       body[data-fullscreen="false"] .kn-fullscreen,
-      body[data-native="false"] .kn-native {
+      body[data-native="false"] .kn-native,
+      body[data-notes="false"] .kn-notes {
         display: none;
+      }
+      #notes {
+        position: fixed;
+        inset: 0;
+        display: none;
+        grid-template: auto 1fr 1fr / 3fr 2fr;
+        gap: 12px;
+        padding: 12px;
+        box-sizing: border-box;
+        font: 28px sans-serif;
+        color: #eee;
+      }
+      body[data-view="notes"] #deck {
+        display: none;
+      }
+      body[data-view="notes"] #notes {
+        display: grid;
+      }
+      #kn-note {
+        grid-row: 1 / 4;
+        background: #fff;
+      }
+      #kn-note,
+      #kn-current,
+      #kn-next {
+        min-height: 0;
+      }
+      #notes svg {
+        width: 100%;
+        height: 100%;
+      }
+      #kn-bar {
+        display: flex;
+        justify-content: space-between;
       }
       #help {
         position: fixed;
@@ -104,6 +139,12 @@
       <svg id="overlay"></svg>
       <svg id="marks"></svg>
     </div>
+    <div id="notes">
+      <div id="kn-note"></div>
+      <div id="kn-bar"><span id="kn-timer"></span><span id="kn-count"></span></div>
+      <div id="kn-current"></div>
+      <div id="kn-next"></div>
+    </div>
     <div id="help">
       <table>
         <tr>
@@ -117,6 +158,10 @@
         <tr class="kn-fullscreen">
           <td><kbd>f</kbd></td>
           <td>full screen on and off</td>
+        </tr>
+        <tr class="kn-notes">
+          <td><kbd>n</kbd></td>
+          <td>open the notes window, <kbd>t</kbd> there resets the timer</td>
         </tr>
         <tr>
           <td><kbd>?</kbd></td>

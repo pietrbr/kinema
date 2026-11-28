@@ -62,6 +62,33 @@ def check_marks(page, url: str) -> list[str]:
     return errors
 
 
+def check_notes(browser, url: str) -> list[str]:
+    errors = []
+    context = browser.new_context(viewport=VIEWPORT)
+    context.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    context.on("weberror", lambda e: errors.append(str(e.error)))
+    try:
+        main = context.new_page()
+        main.goto(url)
+        if not main.evaluate("document.body.dataset.notes === 'true'"):
+            return errors
+        with context.expect_page() as popup:
+            main.keyboard.press("n")
+        notes = popup.value
+        notes.wait_for_selector("#kn-note svg")
+        notes.keyboard.press("ArrowRight")
+        main.wait_for_function("window.kinema.page === 2", timeout=STEP_TIMEOUT_MS)
+        notes.wait_for_function(
+            "document.getElementById('kn-count').textContent.startsWith('2 /')",
+            timeout=STEP_TIMEOUT_MS,
+        )
+    except Error as exc:
+        errors.append(f"the notes window did not follow the main window: {exc.message}")
+    finally:
+        context.close()
+    return errors
+
+
 def main(deck: Path, out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
     url = deck.as_uri()
@@ -94,6 +121,7 @@ def main(deck: Path, out: Path) -> int:
                 if page.is_visible("#help"):
                     errors.append("help overlay did not close")
                 errors += check_marks(page, url)
+                errors += check_notes(browser, url)
             except Error as exc:
                 ends = []
                 errors.append(f"navigation stopped: {exc.message.splitlines()[0]}")

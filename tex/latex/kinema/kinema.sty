@@ -1,6 +1,9 @@
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{kinema}[2026/10/14 v0.4.0 Browser animations between Beamer overlays]
 \RequirePackage{tikz}
+\newif\ifkn@notes
+\DeclareOption{notes}{\kn@notestrue}
+\ProcessOptions\relax
 \makeatletter
 % Each key marks a TikZ scope; kinema-viewer.js animates scopes that share a name on
 % consecutive pages. The keys emit SVG only under the dvisvgm driver, which the
@@ -108,9 +111,23 @@
 		\patchcmd{\endbeamerboxesrounded}{\unhbox\bmb@colorbox}
 		{\unhbox\bmb@colorbox\global\advance\pgf@sys@svg@scopecount by\kn@groups\relax}{}{}}
 	\AtBeginDocument{\ifdefined\beamerboxesrounded\kn@roundedboxes\fi}
+	% dvisvgm reads the corners of this box, but pgf writes the paper size as the
+	% upper-right corner. pgfpages calls this macro after the shipout hook, so its
+	% physical paper size wins over \paperwidth.
+	\def\pgfsys@papersize#1#2{\special{dvisvgm:bbox fix -72.27 -72.27
+			\strip@pt\dimexpr#1-1in\relax\space\strip@pt\dimexpr#2-1in\relax}}
 	\AtBeginEnvironment{frame}{\gdef\kn@transition{}\global\advance\kn@frame by 1 }
-	\AddToHook{shipout/foreground}{\put(0,0){\special{dvisvgm:raw
-				<g data-kn-frame='\the\kn@frame' data-kn-transition='\kn@transition'/>}}}
+	\AddToHook{shipout/foreground}{\put(0,0){\pgfsys@papersize\paperwidth\paperheight
+			\special{dvisvgm:raw
+				<g data-kn-frame='\the\kn@frame' data-kn-transition='\kn@transition'
+				\ifkn@notes\space data-kn-notes=''\fi/>}}}
+	% Each DVI page holds the slide on the left half and its note on the right half.
+	% Beamer's default note page draws a slide thumbnail that dvisvgm cannot convert
+	% under dvilualatex.
+	\ifkn@notes
+		\setbeameroption{show notes on second screen=right}
+		\setbeamertemplate{note page}[plain]
+	\fi
 \else
 	\tikzset{morph/.style={}, move/.style={}, zoom/.style={}, fade/.style={}, drawon/.style={}}
 \fi

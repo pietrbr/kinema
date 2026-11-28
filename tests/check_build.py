@@ -1,5 +1,5 @@
-"""Build decks with PDF figures (each converter, none, each rejected option), rounded blocks, and a
-page-anchored shading.
+"""Build decks with PDF figures (each converter, none, each rejected option), rounded blocks, a
+page-anchored shading, and notes.
 
 Usage: uv run --no-project python tests/check_build.py
 """
@@ -45,6 +45,12 @@ PAGE_SHADING_DECK = r"""\documentclass{beamer}
 	(current page.south west) rectangle (current page.north east);}
 \begin{document}
 \begin{frame}{Shaded page}Text\end{frame}
+\end{document}
+"""
+NOTES_DECK = r"""\documentclass{beamer}
+\usepackage[notes]{kinema}
+\begin{document}
+\begin{frame}{Noted}Text\note{A note.}\end{frame}
 \end{document}
 """
 VIEWBOX = re.compile(r"<svg [^>]*viewBox='[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)'")
@@ -133,6 +139,14 @@ def main() -> int:
                 problems.append(f"page shading, {engine}: the build failed\n{result.stderr}")
                 continue
             problems += page_shading_problems((tmp / "deck.html").read_text(), engine)
+            result = build(tmp, os.environ["PATH"], source=NOTES_DECK, engine=engine)
+            if result.returncode != 0:
+                problems.append(f"notes, {engine}: the build failed\n{result.stderr}")
+                continue
+            html = (tmp / "deck.html").read_text()
+            width = (2 * PAGE_BP[0], PAGE_BP[1])
+            if off(VIEWBOX.search(html), width) or "data-kn-notes" not in html:
+                problems.append(f"notes, {engine}: the page does not hold the slide and the note")
     print("\n".join(problems) or "ok")
     return 1 if problems else 0
 

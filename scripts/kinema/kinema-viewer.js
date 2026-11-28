@@ -29,6 +29,134 @@
     img.setAttribute("href", window.KN_IMAGES[img.dataset.knSrc]);
   }
 
+  const HAS_NOTES = Boolean(pages[0]?.querySelector("[data-kn-notes]"));
+  const SIDE = { slide: 0, note: 1 };
+  const NOTES_WINDOW = "kinema-notes";
+  const startPage = () => {
+    const start = Number.parseInt(params.get("page") ?? "1", 10);
+    return Math.max(0, Math.min(pages.length - 1, (Number.isNaN(start) ? 1 : start) - 1));
+  };
+
+  function halfBox(svg, side) {
+    const { x, y, width, height } = svg.viewBox.baseVal;
+    return `${x + (side * width) / 2} ${y} ${width / 2} ${height}`;
+  }
+
+  // The copy gets new ids, because a reference resolves to the first element with the id.
+  function pageCopy(i, side, prefix) {
+    const svg = pages[i].querySelector("svg");
+    const t = document.createElement("template");
+    t.innerHTML = svg.outerHTML
+      .replace(/\bid=(['"])/g, `id=$1${prefix}`)
+      .replace(/href=(['"])#/g, `href=$1#${prefix}`)
+      .replace(/url\((['"]?)#/g, `url($1#${prefix}`);
+    const copy = t.content.firstElementChild;
+    copy.setAttribute("viewBox", halfBox(svg, side));
+    return copy;
+  }
+
+  function showNotes() {
+    document.body.dataset.view = "notes";
+    const slot = (id) => document.getElementById(id);
+    const timer = slot("kn-timer");
+    let started = performance.now();
+    const render = (i) => {
+      const note = pageCopy(i, SIDE.note, "kn-n-");
+      note.setAttribute("preserveAspectRatio", "xMidYMin meet");
+      slot("kn-note").replaceChildren(note);
+      slot("kn-current").replaceChildren(pageCopy(i, SIDE.slide, "kn-c-"));
+      slot("kn-next").replaceChildren(
+        i + 1 < pages.length ? pageCopy(i + 1, SIDE.slide, "kn-x-") : "",
+      );
+      slot("kn-count").textContent = `${i + 1} / ${pages.length}`;
+    };
+    const tick = () => {
+      const s = Math.floor((performance.now() - started) / 1000);
+      const mm = String(Math.floor(s / 60) % 60).padStart(2, "0");
+      const ss = String(s % 60).padStart(2, "0");
+      timer.textContent = `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ""}${mm}:${ss}`;
+    };
+    window.addEventListener("message", (ev) => {
+      if (ev.source === window.opener && ev.data?.kinema === "page") {
+        render(ev.data.page);
+      }
+    });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) {
+        return;
+      }
+      if (ev.key === "t") {
+        started = performance.now();
+        tick();
+        return;
+      }
+      const delta = ["ArrowRight", "PageDown", " "].includes(ev.key)
+        ? 1
+        : ["ArrowLeft", "PageUp"].includes(ev.key)
+          ? -1
+          : 0;
+      if (delta) {
+        ev.preventDefault();
+        window.opener?.postMessage({ kinema: "go", delta }, "*");
+      }
+    });
+    render(startPage());
+    tick();
+    setInterval(tick, 1000);
+    window.opener?.postMessage({ kinema: "hello" }, "*");
+  }
+
+  if (HAS_NOTES && params.has("notes")) {
+    showNotes();
+    return;
+  }
+  if (HAS_NOTES) {
+    for (const page of pages) {
+      const svg = page.querySelector("svg");
+      svg.setAttribute("viewBox", halfBox(svg, SIDE.slide));
+    }
+  }
+  let notesWindow = null;
+
+  function openNotes() {
+    if (!HAS_NOTES) {
+      return;
+    }
+    if (!notesWindow || notesWindow.closed) {
+      notesWindow = window.open("", NOTES_WINDOW, "popup");
+    }
+    if (!notesWindow) {
+      return;
+    }
+    let blank = false;
+    try {
+      blank = notesWindow.location.href === "about:blank";
+    } catch {
+      blank = false;
+    }
+    if (blank) {
+      const url = new URL(location.href);
+      url.searchParams.set("notes", "");
+      url.searchParams.set("page", String(current + 1));
+      notesWindow.location.href = url.href;
+    }
+    notesWindow.focus();
+    tellNotes();
+  }
+
+  function tellNotes() {
+    notesWindow?.postMessage({ kinema: "page", page: current }, "*");
+  }
+
+  window.addEventListener("message", (ev) => {
+    if (ev.data?.kinema === "hello" && ev.source?.opener === window) {
+      notesWindow = ev.source;
+      tellNotes();
+    } else if (ev.source === notesWindow && ev.data?.kinema === "go") {
+      go(ev.data.delta);
+    }
+  });
+
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
   const smooth = (a, b, t) => ease(clamp((t - a) / (b - a)));
@@ -327,6 +455,7 @@
     current = i;
     pages[i].classList.add("current");
     document.body.dataset.page = String(i + 1);
+    tellNotes();
   }
 
   function run(list) {
@@ -785,7 +914,7 @@
     if (ev.metaKey || ev.ctrlKey || ev.altKey) {
       return;
     }
-    if (ev.repeat && ["?", "p", "l", "f"].includes(ev.key)) {
+    if (ev.repeat && ["?", "p", "l", "f", "n"].includes(ev.key)) {
       return;
     }
     if (ev.key === "?") {
@@ -802,6 +931,8 @@
       clearMarks();
     } else if (ev.key === "f") {
       toggleFullscreen();
+    } else if (ev.key === "n") {
+      openNotes();
     } else if (["ArrowRight", "PageDown", " "].includes(ev.key)) {
       go(1);
     } else if (["ArrowLeft", "PageUp"].includes(ev.key)) {
@@ -821,15 +952,10 @@
 
   document.body.dataset.fullscreen = String(Boolean(document.fullscreenEnabled));
   document.body.dataset.native = String(Boolean(nativeWindow));
+  document.body.dataset.notes = String(HAS_NOTES && !nativeWindow);
   setupMarks();
   setMode(nativeWindow ? MODE.laser : MODE.normal);
-  const start = Number.parseInt(params.get("page") ?? "1", 10);
-  setCurrent(
-    Math.max(
-      0,
-      Math.min(pages.length - 1, (Number.isNaN(start) ? 1 : start) - 1),
-    ),
-  );
+  setCurrent(startPage());
   window.kinema = {
     go,
     get page() {

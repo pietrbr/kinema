@@ -113,6 +113,15 @@ The deck needs no other change for the HTML build. The \cmd{kinema} command
 selects the SVG driver and passes the \cmd{dvisvgm} option to \cmd{graphicx} and
 \cmd{xcolor} on the command line.
 
+To show the \cmd{\textbackslash note} text in a notes window, load the package with
+the \cmd{notes} option:
+\begin{lstlisting}
+\usepackage[notes]{kinema}
+\end{lstlisting}
+The option changes only the HTML build. The PDF keeps the note setting of the deck.
+In the HTML build, \pkg{} puts each note next to its slide with the Beamer option
+\cmd{show notes on second screen=right} and the plain note page.
+
 \subsection{The keys}
 
 The package defines five TikZ keys. Each key takes a name and goes on a
@@ -402,10 +411,22 @@ Open the HTML file in a browser. The deck uses these controls:
 	\item \cmd{?}: a list of the keys on and off. \cmd{Esc} or a click also closes
 	      the list.
 	\item \cmd{Esc}: stop the pen or the laser.
+	\item \cmd{n}: open the notes window. This key works only in a deck built with
+	      the \cmd{notes} option.
 \end{itemize}
 
 If the window has a different aspect ratio than the slides, black bars fill the
 rest of the window.
+
+\subsection{The notes window}
+
+The notes window shows the note of the current page, the current slide, the next
+slide, the elapsed time, and the page number. The timer starts when the window
+opens. Press \cmd{t} in the notes window to set the timer to zero. The arrow keys,
+Page Up, Page Down, and Space in the notes window move both windows. Move the main
+window to the projector and the notes window to your screen.
+
+If you reload the main window, press \cmd{n} again to connect the notes window.
 
 \subsection{The present window}
 
@@ -462,6 +483,10 @@ no network connection.
 	\item Text outside the picture does not take part in a staged morph or a camera
 	      zoom. It cross-fades with the new page.
 	\item PDF figures need \cmd{pdftocairo} or \cmd{pdf2svg}, or an SVG copy. EPS figures do not appear in the HTML deck.
+	\item The present window cannot open the notes window. Open the deck in a
+	      browser to use notes.
+	\item With the \cmd{notes} option, the note page does not show the slide
+	      thumbnail of the Beamer default note page.
 	\item The build was not tested on Windows or with \cmd{fontspec} fonts.
 \end{itemize}
 
@@ -479,7 +504,7 @@ The repository contains these files:
 	\item[\cmd{doc/latex/kinema/}] this manual.
 	\item[\cmd{examples/}] the example deck, its outputs, and its \cmd{latexmkrc}.
 	\item[\cmd{tests/check\_browsers.py}] the browser test.
-	\item[\cmd{tests/check\_morph.py}, \cmd{tests/check\_build.py}] the morph test and the build test for PDF figures, rounded blocks, and page-anchored pictures.
+	\item[\cmd{tests/check\_morph.py}, \cmd{tests/check\_build.py}] the morph test and the build test for PDF figures, rounded blocks, page-anchored pictures, and notes.
 	\item[\cmd{install.sh}] the install script.
 \end{description}
 
@@ -499,7 +524,9 @@ To build this manual, run \cmd{latexmk} in \cmd{doc/latex/kinema}. Its
 The browser test opens a deck in each browser through Playwright. It steps through
 all pages forward and back, records console errors, and saves one screenshot in
 the middle of each transition. If a browser reports an error or does not reach the
-last page and back, the test exits with status 1. The test needs \cmd{uv}:
+last page and back, the test exits with status 1. For a deck built with the
+\cmd{notes} option, the test also makes sure that the notes window follows the
+main window. The test needs \cmd{uv}:
 \begin{lstlisting}
 uv run --no-project --with playwright \
   playwright install chromium firefox webkit
