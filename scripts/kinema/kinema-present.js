@@ -133,7 +133,7 @@ function deckWebView(query) {
   const web = $.WKWebView.alloc.initWithFrameConfiguration($.NSZeroRect, config);
   web.autoresizingMask = $.NSViewWidthSizable | $.NSViewHeightSizable;
   const file = $.NSURL.fileURLWithPath(deckPath);
-  const parts = $.NSURLComponents.componentsWithURLResolvingAgainstBaseURL(file, false);
+  const parts = $.NSURLComponents.componentsWithURLResolvingAgainstBaseURL(file, true);
   if (query) {
     parts.query = $(query);
   }

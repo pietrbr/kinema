@@ -34,7 +34,9 @@ To see each feature, open `examples/showcase.html`. Its source is `examples/show
 
 4. Open `talk.html` in a browser. Use the arrow keys to move, and press `f` for full screen. Press `?` to see all keys.
 
-To see your `\note` text in a second window, load the package with `\usepackage[notes]{kinema}` and press `n` in the deck. The notes window shows the note, the current slide, the next slide, and a timer.
+To see your `\note` text in a second window, load the package with `\usepackage[notes]{kinema}` and press `n` in the deck. The notes window shows the note, the current slide, the next two slides, and a timer.
+
+With the `notes` option, if any slide has a note, the build also writes `talk-notes.pdf`: a letter-size document with a heading for each slide and its note text below.
 
 To share the deck in a video call on macOS, open it in a window with the slide aspect ratio. Then share that window:
 

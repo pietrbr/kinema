@@ -13,6 +13,37 @@
 % figure is listed in \jobname.knpdf and replaced by the SVG that the build makes
 % from it in \knoutdir, because dvisvgm cannot read PDF files on its own.
 \def\kn@driver{pgfsys-dvisvgm.def}
+% Writes the note source of each slide to \jobname.knnotes for the notes PDF.
+% A note inside a frame is in \beamer@notes and \beamer@noteitems. A note after
+% \end{frame} is only in the body of \insertnote. Overlay steps that repeat the
+% note of the step before write nothing.
+\def\kn@grab\vbox#1\beamer@noteenvstart#2\beamer@noteenvend{\def\kn@raw{#2}}
+\def\kn@probe{\in@\beamer@notes}
+\def\kn@lastnote{}
+\def\kn@lastframe{0}
+\def\kn@savenote{%
+	\expandafter\kn@grab\insertnote
+	\expandafter\kn@probe\expandafter{\kn@raw}%
+	\ifin@
+		\let\kn@text\beamer@notes
+		\let\kn@items\beamer@noteitems
+	\else
+		\let\kn@text\kn@raw
+		\def\kn@items{}%
+	\fi
+	\edef\kn@body{\detokenize\expandafter{\kn@text}\detokenize\expandafter{\kn@items}}%
+	\edef\kn@thisnote{\the\kn@frame|\kn@body}%
+	\ifx\kn@body\@empty\else\ifx\kn@thisnote\kn@lastnote\else
+		\ifnum\kn@frame=\kn@lastframe\relax\else
+			\protected@edef\kn@title{\insertframetitle}%
+			\immediate\write\kn@notesout{\string\knframe{\the\c@framenumber}%
+				{\unexpanded\expandafter{\kn@title}}}%
+		\fi
+		\immediate\write\kn@notesout{\string\knnote{\unexpanded\expandafter{\kn@text}}%
+			{\unexpanded\expandafter{\kn@items}}}%
+		\global\let\kn@lastnote\kn@thisnote
+		\xdef\kn@lastframe{\the\kn@frame}%
+	\fi\fi}
 \def\kn@keys#1{%
 	\tikzset{#1/.style={
 				execute at begin scope={\pgfsysprotocol@literal{<g data-kn-#1="##1">}},
@@ -129,7 +160,10 @@
 	% under dvilualatex.
 	\ifkn@notes
 		\setbeameroption{show notes on second screen=right}
-		\setbeamertemplate{note page}[plain]
+		\setbeamerfont{note page}{size=\Large}
+		\setbeamertemplate{note page}{\kn@savenote\insertnote\par}
+		\newwrite\kn@notesout
+		\AtBeginDocument{\immediate\openout\kn@notesout=\jobname.knnotes}
 	\fi
 \else
 	\tikzset{morph/.style={}, move/.style={}, zoom/.style={}, fade/.style={}, drawon/.style={}}

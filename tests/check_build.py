@@ -57,8 +57,13 @@ NOTES_DECK = r"""\documentclass{beamer}
 \usepackage[notes]{kinema}
 \begin{document}
 \begin{frame}{Noted}Text\note{A note.}\end{frame}
+\note{Outside note.}
+\begin{frame}[noframenumbering]{Backup \alert<2>{two}}Text\only<2>{.}\note{A note.}\end{frame}
 \end{document}
 """
+LETTER = "612 x 792 pts"
+PDF_TOOLS = ("pdftotext", "pdfinfo")
+NOTES_PDF_TEXT = ("1. Noted", "Outside note.", "Backup two")
 VIEWBOX = re.compile(r"<svg [^>]*viewBox='[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)'")
 SHADING_CENTER = re.compile(r"matrix\(1,0,0,1,([-\d.]+),([-\d.]+)\)'>\s*<g transform='matrix")
 
@@ -164,6 +169,20 @@ def main() -> int:
             width = (2 * PAGE_BP[0], PAGE_BP[1])
             if off(VIEWBOX.search(html), width) or "data-kn-notes" not in html:
                 problems.append(f"notes, {engine}: the page does not hold the slide and the note")
+            if not all(shutil.which(tool) for tool in PDF_TOOLS):
+                problems.append(f"notes PDF: {' and '.join(PDF_TOOLS)} must be installed")
+                continue
+            pdf = tmp / "deck-notes.pdf"
+            text = subprocess.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True).stdout
+            info = subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True).stdout
+            if any(want not in text for want in NOTES_PDF_TEXT) or text.count("A note.") != 2 or "Text" in text:
+                problems.append(f"notes PDF, {engine}: expected the two headings and three notes, got\n{text}")
+            if LETTER not in info:
+                problems.append(f"notes PDF, {engine}: expected a letter page, got\n{info}")
+            no_notes = NOTES_DECK.replace(r"\note{A note.}", "").replace(r"\note{Outside note.}", "")
+            result = build(tmp, os.environ["PATH"], source=no_notes, engine=engine)
+            if result.returncode != 0 or pdf.exists():
+                problems.append(f"notes PDF, {engine}: a deck without notes kept a notes PDF\n{result.stderr}")
     print("\n".join(problems) or "ok")
     return 1 if problems else 0
 

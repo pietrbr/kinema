@@ -120,7 +120,9 @@ the \cmd{notes} option:
 \end{lstlisting}
 The option changes only the HTML build. The PDF keeps the note setting of the deck.
 In the HTML build, \pkg{} puts each note next to its slide with the Beamer option
-\cmd{show notes on second screen=right} and the plain note page.
+\cmd{show notes on second screen=right} and a note page with only the note text.
+The note text is \cmd{\textbackslash Large}. To change it, use
+\cmd{\textbackslash setbeamerfont\{note page\}\{size=...\}} after \cmd{\textbackslash usepackage\{kinema\}}.
 
 \subsection{The keys}
 
@@ -431,7 +433,7 @@ rest of the window.
 \subsection{The notes window}
 
 The notes window shows the note of the current page, the current slide, the next
-slide, the elapsed time, and the page number. The timer starts when the window
+two slides, the elapsed time, and the page number. The timer starts when the window
 opens. Press \cmd{t} in the notes window to set the timer to zero. The arrow keys,
 Page Up, Page Down, and Space in the notes window move both windows. Move the main
 window to the projector and the notes window to your screen.
@@ -440,6 +442,15 @@ If you reload the main window, press \cmd{n} again to connect the notes window.
 
 In the present window, \cmd{n} opens the notes window as a second macOS window
 with a title bar. Closing it hides it, and \cmd{n} shows it again.
+
+With the \cmd{notes} option, if any slide has a note, the build also writes
+\cmd{talk-notes.pdf}. It is a
+letter-size document with a heading for each slide that has a note, with the frame
+number and title, and the note text below. Overlay steps with different notes give
+one paragraph each. The notes PDF uses \cmd{pdflatex}, or \cmd{lualatex} if the deck
+asks for LuaTeX, with the \cmd{article} class and \cmd{beamerarticle}, \cmd{amsmath}, \cmd{amssymb}, and
+\cmd{xcolor}. A macro from your preamble in a note does not work there. If the
+notes PDF fails, the build logs it and still writes the HTML deck.
 
 \subsection{The present window}
 

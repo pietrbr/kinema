@@ -80,7 +80,7 @@
         position: fixed;
         inset: 0;
         display: none;
-        grid-template: auto 1fr 1fr / 3fr 2fr;
+        grid-template: auto 3fr 2fr / 2fr 3fr;
         gap: 12px;
         padding: 12px;
         box-sizing: border-box;
@@ -105,6 +105,14 @@
       #notes svg {
         width: 100%;
         height: 100%;
+      }
+      #kn-next {
+        display: flex;
+        gap: 12px;
+      }
+      #kn-next svg {
+        flex: 1 1 0;
+        min-width: 0;
       }
       #kn-bar {
         display: flex;

@@ -32,6 +32,7 @@
   const HAS_NOTES = Boolean(pages[0]?.querySelector("[data-kn-notes]"));
   const SIDE = { slide: 0, note: 1 };
   const NOTES_WINDOW = "kinema-notes";
+  const NEXT_SLIDES = 2;
   const startPage = () => {
     const start = Number.parseInt(params.get("page") ?? "1", 10);
     return Math.max(0, Math.min(pages.length - 1, (Number.isNaN(start) ? 1 : start) - 1));
@@ -65,9 +66,10 @@
       note.setAttribute("preserveAspectRatio", "xMidYMin meet");
       slot("kn-note").replaceChildren(note);
       slot("kn-current").replaceChildren(pageCopy(i, SIDE.slide, "kn-c-"));
-      slot("kn-next").replaceChildren(
-        i + 1 < pages.length ? pageCopy(i + 1, SIDE.slide, "kn-x-") : "",
-      );
+      const next = pages
+        .slice(i + 1, i + 1 + NEXT_SLIDES)
+        .map((_, k) => pageCopy(i + 1 + k, SIDE.slide, `kn-x${k}-`));
+      slot("kn-next").replaceChildren(...next);
       slot("kn-count").textContent = `${i + 1} / ${pages.length}`;
     };
     const tick = () => {

@@ -13,6 +13,18 @@ local ENGINES = { latex = true, dvilualatex = true }
 local USAGE = "usage: kinema [--engine=latex|dvilualatex] [--present] <file.tex> | --present <file.html>"
 local MAGIC_ENGINES = { lualatex = "dvilualatex", pdflatex = "latex", latex = "latex", dvilualatex = "dvilualatex" }
 local LATEXMKRC = { "latexmkrc", ".latexmkrc" }
+local PDF_ENGINES = { latex = "pdflatex", dvilualatex = "lualatex" }
+local NOTES_DOC = [[\documentclass[11pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb,xcolor,beamerarticle}
+\setlength\parindent{0pt}
+\setlength\parskip{0.6em}
+\newcommand\knframe[2]{\section*{\if\relax\detokenize{#2}\relax Slide #1\else #1.\ #2\fi}}
+\newcommand\knnote[2]{#1\par\if\relax\detokenize{#2}\relax\else\begin{enumerate}#2\end{enumerate}\fi}
+\begin{document}
+\input{%s}
+\end{document}
+]]
 local HTML_SETUP = [[\def\pgfsysdriver{pgfsys-dvisvgm.def}]]
   .. [[\PassOptionsToPackage{dvisvgm}{graphicx}\PassOptionsToPackage{dvisvgm}{xcolor}]]
 
@@ -288,6 +300,26 @@ local function latexmk_inputs(srcdir)
   return paths
 end
 
+-- A failed notes PDF only logs.
+local function build_notes(srcdir, stem, outdir, engine)
+  local job = stem .. "-notes"
+  local out = srcdir .. "/" .. job .. ".pdf"
+  os.remove(out)
+  if read_optional(outdir .. "/" .. stem .. ".knnotes") == "" then
+    return
+  end
+  write(outdir .. "/" .. job .. ".tex", string.format(NOTES_DOC, stem .. ".kinema/" .. stem .. ".knnotes"))
+  log(engine .. " notes")
+  local ok = capture(string.format("%s -interaction=nonstopmode -output-directory=%s %s",
+    engine, quote(outdir), quote(outdir .. "/" .. job .. ".tex")))
+  if not ok then
+    log("the notes PDF failed; see " .. outdir .. "/" .. job .. ".log")
+    return
+  end
+  assert(os.rename(outdir .. "/" .. job .. ".pdf", out))
+  print(out)
+end
+
 local function build(tex, engine)
   if not exists(tex) then
     fail("no such file: " .. tex)
@@ -307,6 +339,7 @@ local function build(tex, engine)
   os.setenv("TEXINPUTS", table.concat(inputs, ":"))
 
   os.remove(outdir .. "/" .. stem .. ".dvi")
+  os.remove(outdir .. "/" .. stem .. ".knnotes")
   local bbl = srcdir .. "/" .. stem .. ".bbl"
   if exists(bbl) then
     write(outdir .. "/" .. stem .. ".bbl", read(bbl))
@@ -333,6 +366,7 @@ local function build(tex, engine)
   local out = srcdir .. "/" .. stem .. ".html"
   write(out, html)
   print(out .. " (" .. #markup .. " pages)")
+  build_notes(srcdir, stem, outdir, PDF_ENGINES[engine])
   return out
 end
 
