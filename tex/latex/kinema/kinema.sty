@@ -4,7 +4,6 @@
 \newif\ifkn@notes
 \DeclareOption{notes}{\kn@notestrue}
 \ProcessOptions\relax
-\makeatletter
 % Each key marks a TikZ scope; kinema-viewer.js animates scopes that share a name on
 % consecutive pages. The keys emit SVG only under the dvisvgm driver, which the
 % kinema build selects; every other driver ignores them. Under that driver, TikZ
@@ -168,4 +167,3 @@
 \else
 	\tikzset{morph/.style={}, move/.style={}, zoom/.style={}, fade/.style={}, drawon/.style={}}
 \fi
-\makeatother

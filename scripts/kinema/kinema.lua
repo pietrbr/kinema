@@ -9,7 +9,6 @@ local MIME = { png = "image/png", jpg = "image/jpeg", jpeg = "image/jpeg", gif =
 local MAX_LATEX_RUNS = 4
 local SVG_PREFIX = "kn-"
 local ERROR_LINES = 12
-local ENGINES = { latex = true, dvilualatex = true }
 local USAGE = "usage: kinema [--engine=latex|dvilualatex] [--present] <file.tex> | --present <file.html>"
 local MAGIC_ENGINES = { lualatex = "dvilualatex", pdflatex = "latex", latex = "latex", dvilualatex = "dvilualatex" }
 local LATEXMKRC = { "latexmkrc", ".latexmkrc" }
@@ -38,9 +37,6 @@ local function fail(msg)
 end
 
 local function quote(s)
-  if os.type == "windows" then
-    return '"' .. s:gsub('"', '\\"') .. '"'
-  end
   return "'" .. s:gsub("'", "'\\''") .. "'"
 end
 
@@ -302,10 +298,14 @@ end
 
 -- A failed notes PDF only logs.
 local function build_notes(srcdir, stem, outdir, engine)
+  local notes = outdir .. "/" .. stem .. ".knnotes"
+  if not exists(notes) then
+    return
+  end
   local job = stem .. "-notes"
   local out = srcdir .. "/" .. job .. ".pdf"
   os.remove(out)
-  if read_optional(outdir .. "/" .. stem .. ".knnotes") == "" then
+  if read(notes) == "" then
     return
   end
   write(outdir .. "/" .. job .. ".tex", string.format(NOTES_DOC, stem .. ".kinema/" .. stem .. ".knnotes"))
@@ -384,7 +384,7 @@ local function main()
       file = a
     end
   end
-  if engine and not ENGINES[engine] then
+  if engine and not PDF_ENGINES[engine] then
     fail("unsupported engine " .. engine .. "; use latex or dvilualatex")
   end
   if not file then

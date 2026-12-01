@@ -167,7 +167,7 @@ def main() -> int:
                 continue
             html = (tmp / "deck.html").read_text()
             width = (2 * PAGE_BP[0], PAGE_BP[1])
-            if off(VIEWBOX.search(html), width) or "data-kn-notes" not in html:
+            if off(VIEWBOX.search(html), width) or "data-kn-notes=''" not in html:
                 problems.append(f"notes, {engine}: the page does not hold the slide and the note")
             if not all(shutil.which(tool) for tool in PDF_TOOLS):
                 problems.append(f"notes PDF: {' and '.join(PDF_TOOLS)} must be installed")

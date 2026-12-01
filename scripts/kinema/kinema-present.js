@@ -154,7 +154,7 @@ function slideSize(path) {
   if (!m) {
     throw new Error("no slide in " + path + "; build it with kinema first");
   }
-  const pages = html.includes("data-kn-notes") ? 2 : 1;
+  const pages = html.includes("data-kn-notes=''") ? 2 : 1;
   return { width: Number(m[1]) / pages, height: Number(m[2]) };
 }
 

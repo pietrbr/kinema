@@ -33,6 +33,14 @@
   const SIDE = { slide: 0, note: 1 };
   const NOTES_WINDOW = "kinema-notes";
   const NEXT_SLIDES = 2;
+  const GHOST_PAINT = [
+    "fill",
+    "stroke",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-miterlimit",
+  ];
   const startPage = () => {
     const start = Number.parseInt(params.get("page") ?? "1", 10);
     return Math.max(0, Math.min(pages.length - 1, (Number.isNaN(start) ? 1 : start) - 1));
@@ -525,8 +533,8 @@
     const tracks = [];
     const hidden = new Set();
     for (const [ga, gb] of morphs) {
-      const from = [...ga.querySelectorAll("path")];
-      const to = [...gb.querySelectorAll("path")];
+      const from = [...ga.querySelectorAll("path")].filter((p) => !p.closest("clipPath"));
+      const to = [...gb.querySelectorAll("path")].filter((p) => !p.closest("clipPath"));
       for (let k = 0; k < Math.min(from.length, to.length); k++) {
         const pa = paint(from[k]);
         const pb = paint(to[k]);
@@ -571,8 +579,9 @@
     const ghost = (src) => {
       const style = getComputedStyle(src);
       const wrap = overlay.appendChild(document.createElementNS(SVG_NS, "g"));
-      wrap.setAttribute("fill", style.fill);
-      wrap.setAttribute("stroke", style.stroke);
+      for (const p of GHOST_PAINT) {
+        wrap.setAttribute(p, style.getPropertyValue(p));
+      }
       wrap.appendChild(src.cloneNode(true));
       return wrap;
     };
