@@ -185,23 +185,23 @@
     }
   });
 
-  // Videos. A TikZ scope [video={a.mp4|b.mp4}] marks a poster; on its
-  // page a <video> of the same size covers the poster. The sources are tried in order,
-  // relative to the HTML file. Leaving the page pauses the video. An item fast=A-BxR plays
-  // seconds A to B at R times the normal speed (a badge shows it); the clock stays the video's.
+  // The player sits inside the scope, so zooms and fades reach it. Its box is laid out at
+  // screen size and scaled back, so the controls keep their normal size.
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const VIDEO_TYPES = { mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", ogv: "video/ogg" };
+  const MAX_RATE = 16;
+  const FAST = /^fast=(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/;
   function mountVideos(page) {
     for (const g of page.querySelectorAll("[data-kn-video]")) {
       if (g.knVideo) {
         continue;
       }
-      const r = rootRect(g);
-      if (r.w === 0 || r.h === 0) {
+      const b = g.getBBox();
+      if (b.width === 0 || b.height === 0) {
         continue;
       }
       const fo = document.createElementNS(SVG_NS, "foreignObject");
-      for (const [k, v] of Object.entries({ x: r.x, y: r.y, width: r.w, height: r.h })) {
+      for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.width, height: b.height })) {
         fo.setAttribute(k, String(v));
       }
       const video = document.createElementNS(XHTML_NS, "video");
@@ -212,17 +212,22 @@
       if (poster) {
         video.poster = poster.getAttribute("href");
       }
-      // the foreignObject is in slide units, which the page scales up: lay the player out at
-      // screen size and scale it back, so its controls keep their normal size
-      const k = g.ownerSVGElement.getScreenCTM()?.a || 3;
-      video.style.cssText =
-        `display:block;width:${r.w * k}px;height:${r.h * k}px;transform:scale(${1 / k});` +
-        "transform-origin:0 0;object-fit:contain;background:#000";
+      video.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;background:#000";
+      const k = g.getScreenCTM()?.a || 3;
+      const box = document.createElementNS(XHTML_NS, "div");
+      box.style.cssText =
+        `position:relative;width:${b.width * k}px;height:${b.height * k}px;` +
+        `transform:scale(${1 / k});transform-origin:0 0`;
+      box.appendChild(video);
       const fast = [];
       for (const item of g.dataset.knVideo.split("|").map((x) => x.trim())) {
-        const m = /^fast=([\d.]+)-([\d.]+)x([\d.]+)$/.exec(item);
-        if (m) {
-          fast.push({ a: +m[1], b: +m[2], rate: +m[3] });
+        if (item.startsWith("fast=")) {
+          const m = FAST.exec(item);
+          if (m && +m[3] > 0 && +m[3] <= MAX_RATE) {
+            fast.push({ a: +m[1], b: +m[2], rate: +m[3] });
+          } else {
+            console.warn(`kinema: ignored ${item}, expected fast=A-BxR with 0 < R <= ${MAX_RATE}`);
+          }
           continue;
         }
         const source = document.createElementNS(XHTML_NS, "source");
@@ -233,9 +238,8 @@
         }
         video.appendChild(source);
       }
-      let badge = null;
       if (fast.length) {
-        badge = document.createElementNS(XHTML_NS, "div");
+        const badge = box.appendChild(document.createElementNS(XHTML_NS, "div"));
         badge.style.cssText =
           "position:absolute;top:10px;right:10px;padding:3px 8px;border-radius:4px;" +
           "background:rgba(19,33,47,.78);color:#fff;font:600 14px/1.2 sans-serif;" +
@@ -253,22 +257,11 @@
           video.addEventListener(ev, setRate);
         }
       }
-      // clicks on the player do not turn the page; keys always drive the deck
       video.addEventListener("click", (ev) => ev.stopPropagation());
       video.addEventListener("pointerdown", (ev) => ev.stopPropagation());
       video.addEventListener("keydown", (ev) => ev.preventDefault());
-      if (badge) {
-        // a wrapper at the player's size holds the badge over the video
-        const box = document.createElementNS(XHTML_NS, "div");
-        box.style.cssText = video.style.cssText.replace("background:#000", "") + ";position:relative";
-        video.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;background:#000";
-        box.appendChild(video);
-        box.appendChild(badge);
-        fo.appendChild(box);
-      } else {
-        fo.appendChild(video);
-      }
-      g.ownerSVGElement.appendChild(fo);
+      fo.appendChild(box);
+      g.appendChild(fo);
       g.knVideo = video;
     }
   }
@@ -278,9 +271,10 @@
     }
   }
   function toggleVideo() {
+    finish();
     const video = pages[current].querySelector("video");
     if (video) {
-      video.paused ? video.play() : video.pause();
+      video.paused ? video.play().catch(() => {}) : video.pause();
     }
   }
 
@@ -578,9 +572,6 @@
     for (const p of pages) {
       reset(p);
       p.classList.remove("current");
-    }
-    if (current !== i) {
-      pauseVideos(pages[current]);
     }
     current = i;
     pages[i].classList.add("current");
@@ -904,6 +895,7 @@
     }
     clearMarks();
     const a = pages[current];
+    pauseVideos(a);
     const b = pages[i];
     const direction = delta > 0 ? DIRECTION.forward : DIRECTION.backward;
     const main =
