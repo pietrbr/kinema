@@ -126,8 +126,8 @@ The note text is \cmd{\textbackslash Large}. To change it, use
 
 \subsection{The keys}
 
-The package defines five TikZ keys. Each key takes a name and goes on a
-\cmd{scope} environment:
+The package defines six TikZ keys. Each key takes a name, or for \cmd{video} a list
+of files, and goes on a \cmd{scope} environment:
 
 \begin{description}
 	\item[\cmd{morph=<name>}] marks the paths of a shape. On the next page, the
@@ -141,9 +141,11 @@ The package defines five TikZ keys. Each key takes a name and goes on a
 	      its name.
 	\item[\cmd{drawon=<name>}] marks a group whose lines are drawn on, on the first
 	      page that has its name.
+	\item[\cmd{video=<files>}] marks a poster, for example an image, that a video
+	      player covers in the HTML deck. Section~\ref{sec:videos} describes it.
 \end{description}
 
-In the PDF, all five keys do nothing.
+In the PDF, all six keys do nothing.
 
 \subsection{Rules for names}
 
@@ -213,6 +215,43 @@ If the deck enters that frame from another frame, the transition runs. A push
 slides the old page out and the new page in from the side. A fade blends the new
 page over the old page. Between two overlays of the same frame, no transition
 runs.
+
+\subsection{Videos}
+\label{sec:videos}
+
+The \cmd{video} key puts a video player over the content of a scope. The content is
+the poster: the PDF shows it, and the HTML deck shows it until the video starts.
+The value lists the video files, separated by \cmd{|}:
+\begin{lstlisting}
+\begin{tikzpicture}
+  \begin{scope}[video={media/demo.mp4|../media/demo.mp4}]
+    \node[inner sep=0pt] {\includegraphics[width=8cm]{demo-poster}};
+  \end{scope}
+\end{tikzpicture}
+\end{lstlisting}
+The paths are relative to the HTML file. The player tries the files in their
+order and plays the first one it can open, so a second path can serve a copy of
+the deck in another folder. The player covers the bounding box of the scope, and
+the video keeps its aspect ratio inside it.
+
+The player mounts when its page becomes the current page, and the video pauses
+when the deck leaves the page. Press \cmd{v} or use the player controls to play
+and pause. A click on the player does not change the page, and the deck keys
+still work while the player has the focus.
+
+An item \cmd{fast=A-BxR} in the list plays the seconds from \cmd{A} to \cmd{B} at
+\cmd{R} times the normal speed, for example to skip over a wait. A badge on the
+video shows the speed during that part. The video keeps its own clock, so the
+times you quote on the slide stay valid. The list can hold more than one such item:
+\begin{lstlisting}
+video={demo.mp4|fast=0-40x2|fast=50-109x2}
+\end{lstlisting}
+
+The HTML deck does not embed the video files. Copy them next to the HTML file
+with the same relative paths. In the PDF the poster is a plain image. To open the
+video from the PDF, wrap the poster in a link, for example
+\cmd{\textbackslash href\{run:media/demo.mp4\}\{...\}}; only some PDF viewers
+follow such a link.
 
 \section{The animations in detail}
 
@@ -414,6 +453,7 @@ Open the HTML file in a browser. The deck uses these controls:
 \begin{itemize}
 	\item Right arrow, Page Down, Space, or a click: next page.
 	\item Left arrow or Page Up: previous page.
+	\item \cmd{v}: play or pause the video on the page, if the page has one.
 	\item \cmd{f}: full screen on and off.
 	\item \cmd{l}: laser pointer on and off. A red dot replaces the cursor and
 	      leaves a short trail.
@@ -512,6 +552,8 @@ no network connection.
 	\item Text outside the picture does not take part in a staged morph or a camera
 	      zoom. It cross-fades with the new page.
 	\item PDF figures need \cmd{pdftocairo} or an SVG copy. EPS figures do not appear in the HTML deck.
+	\item The HTML deck links the video files but does not embed them. The player
+	      plays the formats that the browser supports, for example MP4 and WebM.
 	\item With the \cmd{notes} option, the note page does not show the slide
 	      thumbnail of the Beamer default note page.
 	\item The build was not tested on Windows or with \cmd{fontspec} fonts.

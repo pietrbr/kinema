@@ -4,7 +4,7 @@ kinema adds motion to Beamer slides. You give a name to a TikZ scope in your `.t
 
 The name comes from the Greek word *kinema*, which means motion. It is also the root of the word cinema.
 
-The animations are morph, move, camera zoom, fade, and draw-on. A staged morph zooms into one block of a diagram. Frames can enter with a push or a fade. The HTML file contains all pages, images, and code, so it works offline in any current browser.
+The animations are morph, move, camera zoom, fade, and draw-on. A scope can also hold a video, which plays over its poster in the HTML deck. A staged morph zooms into one block of a diagram. Frames can enter with a push or a fade. The HTML file contains all pages, images, and code, so it works offline in any current browser.
 
 To see each feature, open `examples/showcase.html`. Its source is `examples/showcase.tex`, and its PDF build is `examples/showcase.pdf`.
 

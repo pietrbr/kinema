@@ -1,5 +1,5 @@
 """Build decks with PDF figures (pdftocairo, none, each rejected option), rounded blocks, a
-page-anchored shading, and notes.
+page-anchored shading, notes, and a video.
 
 Usage: uv run --no-project python tests/check_build.py
 """
@@ -39,6 +39,14 @@ ROUNDED_DECK = r"""\documentclass{beamer}
 \setbeamercolor{block title}{fg=black,bg=kntitle}\setbeamercolor{block body}{bg=knbody}
 \begin{document}
 \begin{frame}{Rounded block}\begin{block}{Title}Body\end{block}\end{frame}
+\end{document}
+"""
+VIDEO_SOURCES = "media/demo.mp4|../media/demo.mp4|fast=0-40x2"
+VIDEO_DECK = r"""\documentclass{beamer}
+\usepackage{kinema}
+\begin{document}
+\begin{frame}{Video}\tikz{\begin{scope}[video={media/demo.mp4|../media/demo.mp4|fast=0-40x2}]
+	\fill[blue] (0,0) rectangle (4,3);\end{scope}}\end{frame}
 \end{document}
 """
 PAGE_BP = (362.835, 272.126)
@@ -155,6 +163,11 @@ def main() -> int:
         for fill in BLOCK_FILLS:
             if html.count(fill) < 2:
                 problems.append(f"rounded block: {fill} fills only one part, the cap is black")
+        result = build(tmp, os.environ["PATH"], source=VIDEO_DECK)
+        if result.returncode != 0:
+            problems.append(f"video: the build failed\n{result.stderr}")
+        elif not re.search(r"data-kn-video=(['\"])" + re.escape(VIDEO_SOURCES) + r"\1", (tmp / "deck.html").read_text()):
+            problems.append("video: the poster group does not carry the video sources")
         for engine in ENGINES:
             result = build(tmp, os.environ["PATH"], source=PAGE_SHADING_DECK, engine=engine)
             if result.returncode != 0:

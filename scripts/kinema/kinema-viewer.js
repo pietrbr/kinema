@@ -185,6 +185,105 @@
     }
   });
 
+  // Videos. A TikZ scope [video={a.mp4|b.mp4}] marks a poster; on its
+  // page a <video> of the same size covers the poster. The sources are tried in order,
+  // relative to the HTML file. Leaving the page pauses the video. An item fast=A-BxR plays
+  // seconds A to B at R times the normal speed (a badge shows it); the clock stays the video's.
+  const XHTML_NS = "http://www.w3.org/1999/xhtml";
+  const VIDEO_TYPES = { mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", ogv: "video/ogg" };
+  function mountVideos(page) {
+    for (const g of page.querySelectorAll("[data-kn-video]")) {
+      if (g.knVideo) {
+        continue;
+      }
+      const r = rootRect(g);
+      if (r.w === 0 || r.h === 0) {
+        continue;
+      }
+      const fo = document.createElementNS(SVG_NS, "foreignObject");
+      for (const [k, v] of Object.entries({ x: r.x, y: r.y, width: r.w, height: r.h })) {
+        fo.setAttribute(k, String(v));
+      }
+      const video = document.createElementNS(XHTML_NS, "video");
+      video.controls = true;
+      video.preload = "auto";
+      video.playsInline = true;
+      const poster = g.querySelector("image");
+      if (poster) {
+        video.poster = poster.getAttribute("href");
+      }
+      // the foreignObject is in slide units, which the page scales up: lay the player out at
+      // screen size and scale it back, so its controls keep their normal size
+      const k = g.ownerSVGElement.getScreenCTM()?.a || 3;
+      video.style.cssText =
+        `display:block;width:${r.w * k}px;height:${r.h * k}px;transform:scale(${1 / k});` +
+        "transform-origin:0 0;object-fit:contain;background:#000";
+      const fast = [];
+      for (const item of g.dataset.knVideo.split("|").map((x) => x.trim())) {
+        const m = /^fast=([\d.]+)-([\d.]+)x([\d.]+)$/.exec(item);
+        if (m) {
+          fast.push({ a: +m[1], b: +m[2], rate: +m[3] });
+          continue;
+        }
+        const source = document.createElementNS(XHTML_NS, "source");
+        source.src = item;
+        const type = VIDEO_TYPES[item.split(/[?#]/)[0].split(".").pop().toLowerCase()];
+        if (type) {
+          source.type = type;
+        }
+        video.appendChild(source);
+      }
+      let badge = null;
+      if (fast.length) {
+        badge = document.createElementNS(XHTML_NS, "div");
+        badge.style.cssText =
+          "position:absolute;top:10px;right:10px;padding:3px 8px;border-radius:4px;" +
+          "background:rgba(19,33,47,.78);color:#fff;font:600 14px/1.2 sans-serif;" +
+          "pointer-events:none;display:none";
+        const setRate = () => {
+          const seg = fast.find((f) => video.currentTime >= f.a && video.currentTime < f.b);
+          const rate = seg ? seg.rate : 1;
+          if (video.playbackRate !== rate) {
+            video.playbackRate = rate;
+          }
+          badge.textContent = `${rate}\u00d7`;
+          badge.style.display = seg ? "block" : "none";
+        };
+        for (const ev of ["timeupdate", "seeked", "play", "loadedmetadata"]) {
+          video.addEventListener(ev, setRate);
+        }
+      }
+      // clicks on the player do not turn the page; keys always drive the deck
+      video.addEventListener("click", (ev) => ev.stopPropagation());
+      video.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      video.addEventListener("keydown", (ev) => ev.preventDefault());
+      if (badge) {
+        // a wrapper at the player's size holds the badge over the video
+        const box = document.createElementNS(XHTML_NS, "div");
+        box.style.cssText = video.style.cssText.replace("background:#000", "") + ";position:relative";
+        video.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;background:#000";
+        box.appendChild(video);
+        box.appendChild(badge);
+        fo.appendChild(box);
+      } else {
+        fo.appendChild(video);
+      }
+      g.ownerSVGElement.appendChild(fo);
+      g.knVideo = video;
+    }
+  }
+  function pauseVideos(page) {
+    for (const video of page.querySelectorAll("video")) {
+      video.pause();
+    }
+  }
+  function toggleVideo() {
+    const video = pages[current].querySelector("video");
+    if (video) {
+      video.paused ? video.play() : video.pause();
+    }
+  }
+
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
   const smooth = (a, b, t) => ease(clamp((t - a) / (b - a)));
@@ -480,8 +579,12 @@
       reset(p);
       p.classList.remove("current");
     }
+    if (current !== i) {
+      pauseVideos(pages[current]);
+    }
     current = i;
     pages[i].classList.add("current");
+    mountVideos(pages[i]);
     document.body.dataset.page = String(i + 1);
     tellNotes();
   }
@@ -944,7 +1047,7 @@
     if (ev.metaKey || ev.ctrlKey || ev.altKey) {
       return;
     }
-    if (ev.repeat && ["?", "p", "l", "f", "n"].includes(ev.key)) {
+    if (ev.repeat && ["?", "p", "l", "f", "n", "v"].includes(ev.key)) {
       return;
     }
     if (ev.key === "?") {
@@ -957,6 +1060,8 @@
       toggleMode(MODE.pen);
     } else if (ev.key === "l") {
       toggleMode(MODE.laser);
+    } else if (ev.key === "v") {
+      toggleVideo();
     } else if (ev.key === "c") {
       clearMarks();
     } else if (ev.key === "f") {

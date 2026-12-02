@@ -51,7 +51,7 @@
 \newcount\kn@frame
 \newcommand{\kntransition}[1]{\gdef\kn@transition{#1}}
 \ifx\pgfsysdriver\kn@driver
-	\kn@keys{morph}\kn@keys{move}\kn@keys{zoom}\kn@keys{fade}\kn@keys{drawon}
+	\kn@keys{morph}\kn@keys{move}\kn@keys{zoom}\kn@keys{fade}\kn@keys{drawon}\kn@keys{video}
 	\tikzset{every picture/.append style={
 				execute at begin picture={\pgfsysprotocol@literal{<g data-kn-picture="">}},
 				execute at end picture={\pgfsysprotocol@literal{</g>}}}}
@@ -165,5 +165,6 @@
 		\AtBeginDocument{\immediate\openout\kn@notesout=\jobname.knnotes}
 	\fi
 \else
-	\tikzset{morph/.style={}, move/.style={}, zoom/.style={}, fade/.style={}, drawon/.style={}}
+	\tikzset{morph/.style={}, move/.style={}, zoom/.style={}, fade/.style={}, drawon/.style={},
+		video/.style={}}
 \fi
