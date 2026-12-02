@@ -179,6 +179,11 @@ def main() -> int:
                 problems.append(f"notes PDF, {engine}: expected the two headings and three notes, got\n{text}")
             if LETTER not in info:
                 problems.append(f"notes PDF, {engine}: expected a letter page, got\n{info}")
+            pdf.unlink()
+            cmd = ["texlua", str(SCRIPT), "--notes", f"--engine={engine}", str(tmp / "deck.tex")]
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            if result.returncode != 0 or not pdf.exists():
+                problems.append(f"--notes, {engine}: no notes PDF\n{result.stderr}")
             no_notes = NOTES_DECK.replace(r"\note{A note.}", "").replace(r"\note{Outside note.}", "")
             result = build(tmp, os.environ["PATH"], source=no_notes, engine=engine)
             if result.returncode != 0 or pdf.exists():

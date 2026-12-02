@@ -1,6 +1,6 @@
 #!/usr/bin/env texlua
 -- kinema: build a self-contained HTML deck from a Beamer source.
--- Usage: kinema [--engine=latex|dvilualatex] [--present] <file.tex> | --present <file.html>
+-- Usage: kinema [--engine=latex|dvilualatex] [--present | --notes] <file.tex> | --present <file.html>
 
 local lfs = require("lfs")
 local mime = require("mime")
@@ -9,10 +9,11 @@ local MIME = { png = "image/png", jpg = "image/jpeg", jpeg = "image/jpeg", gif =
 local MAX_LATEX_RUNS = 4
 local SVG_PREFIX = "kn-"
 local ERROR_LINES = 12
-local USAGE = "usage: kinema [--engine=latex|dvilualatex] [--present] <file.tex> | --present <file.html>"
+local USAGE = "usage: kinema [--engine=latex|dvilualatex] [--present | --notes] <file.tex> | --present <file.html>"
 local MAGIC_ENGINES = { lualatex = "dvilualatex", pdflatex = "latex", latex = "latex", dvilualatex = "dvilualatex" }
 local LATEXMKRC = { "latexmkrc", ".latexmkrc" }
 local PDF_ENGINES = { latex = "pdflatex", dvilualatex = "lualatex" }
+local TARGET = { html = "html", notes = "notes" }
 local NOTES_DOC = [[\documentclass[11pt]{article}
 \usepackage[letterpaper,margin=1in]{geometry}
 \usepackage{amsmath,amssymb,xcolor,beamerarticle}
@@ -320,7 +321,7 @@ local function build_notes(srcdir, stem, outdir, engine)
   print(out)
 end
 
-local function build(tex, engine)
+local function build(tex, engine, target)
   if not exists(tex) then
     fail("no such file: " .. tex)
   end
@@ -343,6 +344,12 @@ local function build(tex, engine)
   local bbl = srcdir .. "/" .. stem .. ".bbl"
   if exists(bbl) then
     write(outdir .. "/" .. stem .. ".bbl", read(bbl))
+  end
+  if target == TARGET.notes then
+    log(engine .. " run for the notes")
+    run_latex(engine, stem, outdir)
+    build_notes(srcdir, stem, outdir, PDF_ENGINES[engine])
+    return
   end
   run_latex_until_settled(engine, stem, srcdir, outdir)
   for _, page in ipairs(svg_pages(stem, outdir)) do
@@ -372,10 +379,13 @@ end
 
 local function main()
   local engine, file, presenting
+  local target = TARGET.html
   for _, a in ipairs(arg) do
     local e = a:match("^%-%-engine=(.+)$")
     if a == "--present" then
       presenting = true
+    elseif a == "--notes" then
+      target = TARGET.notes
     elseif e then
       engine = e
     elseif a:sub(1, 1) == "-" then
@@ -387,13 +397,13 @@ local function main()
   if engine and not PDF_ENGINES[engine] then
     fail("unsupported engine " .. engine .. "; use latex or dvilualatex")
   end
-  if not file then
+  if not file or (presenting and target == TARGET.notes) then
     fail(USAGE)
   end
   if presenting and not file:lower():match("%.tex$") then
     present(file)
   end
-  local html = build(file, engine)
+  local html = build(file, engine, target)
   if presenting then
     present(html)
   end

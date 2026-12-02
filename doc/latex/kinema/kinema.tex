@@ -452,6 +452,12 @@ asks for LuaTeX, with the \cmd{article} class and \cmd{beamerarticle}, \cmd{amsm
 \cmd{xcolor}. A macro from your preamble in a note does not work there. If the
 notes PDF fails, the build logs it and still writes the HTML deck.
 
+To write only the notes PDF, use \cmd{--notes}. It runs LaTeX once and skips the
+HTML deck, so it is faster than a full build:
+\begin{lstlisting}
+kinema --notes talk.tex
+\end{lstlisting}
+
 \subsection{The present window}
 
 On macOS, \cmd{kinema --present} opens a deck that you built before in a window
