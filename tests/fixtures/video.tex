@@ -1,0 +1,17 @@
+% A video poster inside a zoomed picture; tests/check_browsers.py must pass on the build.
+\documentclass{beamer}
+\usepackage{kinema}
+\setbeamertemplate{navigation symbols}{}
+
+\begin{document}
+
+\begin{frame}{Zoom into a video}
+	\begin{tikzpicture}
+		\useasboundingbox (0,0) rectangle (10,6);
+		\only<1>{\begin{scope}[zoom=area]\draw (2,2) rectangle (4,3.2);\end{scope}}
+		\only<2>{\begin{scope}[zoom=area]\draw (0,0) rectangle (10,6);\end{scope}}
+		\begin{scope}[video={data:video/mp4;base64,|fast=0-1x2}]\fill[blue] (2,2) rectangle (4,3.2);\end{scope}
+	\end{tikzpicture}
+\end{frame}
+
+\end{document}

@@ -45,10 +45,10 @@ VIDEO_SOURCES = "media/demo.mp4|../media/demo.mp4|fast=0-40x2"
 VIDEO_DECK = r"""\documentclass{beamer}
 \usepackage{kinema}
 \begin{document}
-\begin{frame}{Video}\tikz{\begin{scope}[video={media/demo.mp4|../media/demo.mp4|fast=0-40x2}]
+\begin{frame}{Video}\tikz{\begin{scope}[video={SOURCES}]
 	\fill[blue] (0,0) rectangle (4,3);\end{scope}}\end{frame}
 \end{document}
-"""
+""".replace("SOURCES", VIDEO_SOURCES)
 PAGE_BP = (362.835, 272.126)
 BP_TO_PT = 72.27 / 72
 TOLERANCE = 0.5
