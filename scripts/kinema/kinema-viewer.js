@@ -261,6 +261,12 @@
       video.addEventListener("pointerdown", (ev) => ev.stopPropagation());
       video.addEventListener("keydown", (ev) => ev.preventDefault());
       fo.appendChild(box);
+      // pgf flips the y axis inside a picture, and the player inherits the flip: turn it
+      // back around its own box
+      const m = g.getCTM();
+      if (m && m.a * m.d - m.b * m.c < 0) {
+        fo.setAttribute("transform", `matrix(1 0 0 -1 0 ${2 * b.y + b.height})`);
+      }
       g.appendChild(fo);
       g.knVideo = video;
     }

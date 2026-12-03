@@ -21,6 +21,7 @@ HIDDEN_IN_OVERLAY = (
 )
 HAS_VIDEO = "document.querySelector('[data-kn-video]') !== null"
 VIDEO_RECT = "Object.values(document.querySelector('.page.current foreignObject').getBoundingClientRect().toJSON())"
+VIDEO_UPRIGHT = "(m => m.a * m.d - m.b * m.c > 0)(document.querySelector('.page.current foreignObject').getScreenCTM())"
 COUNT_PAUSES = "HTMLMediaElement.prototype.pause = function () { window.knPauses = (window.knPauses || 0) + 1; };"
 
 
@@ -96,6 +97,8 @@ def check_video(browser, url: str) -> list[str]:
     page = browser.new_page(viewport=VIEWPORT)
     page.add_init_script(COUNT_PAUSES)
     page.goto(f"{url}?freeze={MID}")
+    if not page.evaluate(VIDEO_UPRIGHT):
+        errors.append("the video player is upside down")
     before = page.evaluate(VIDEO_RECT)
     page.keyboard.press("ArrowRight")
     if page.evaluate(VIDEO_RECT) == before:
