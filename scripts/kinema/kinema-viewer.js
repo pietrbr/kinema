@@ -193,10 +193,21 @@
       const ss = String(s % 60).padStart(2, "0");
       timer.textContent = `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ""}${mm}:${ss}`;
     };
+    const follow = ({ mode: next, clear }) => {
+      if (clear) {
+        layer.clear();
+      }
+      if (Object.values(MODE).includes(next)) {
+        layer.setMode(next);
+      }
+    };
     window.kinemaNotes = render;
+    window.kinemaMarks = follow;
     window.addEventListener("message", (ev) => {
       if (ev.source === window.opener && ev.data?.kinema === "page") {
         render(ev.data.page);
+      } else if (ev.source === window.opener && ev.data?.kinema === "marks") {
+        follow(ev.data);
       }
     });
     document.addEventListener("keydown", (ev) => {
@@ -237,9 +248,12 @@
       if (layer.mode === MODE.normal) {
         return;
       }
+      if (action === "move" && layer.mode === MODE.pen && ev.buttons === 0) {
+        return;
+      }
       const q = layer.point(ev);
       layer[action](q);
-      toDeck({ kinema: "mark", action, x: q.x, y: q.y, mode: layer.mode });
+      toDeck({ kinema: "mark", action, x: q.x, y: q.y });
     };
     preview.addEventListener("pointerdown", (ev) => {
       if (layer.mode !== MODE.pen || ev.button !== 0) {
@@ -300,20 +314,26 @@
     }
     notesWindow.focus();
     tellNotes();
+    tellMarks();
   }
 
-  function tellNotes() {
+  function tellNotes(message = { kinema: "page", page: current }) {
     if (nativeWindow && HAS_NOTES) {
-      nativeWindow.postMessage({ kinema: "page", page: current });
+      nativeWindow.postMessage(message);
       return;
     }
-    notesWindow?.postMessage({ kinema: "page", page: current }, "*");
+    notesWindow?.postMessage(message, "*");
+  }
+
+  function tellMarks(extra = {}) {
+    tellNotes({ kinema: "marks", mode: deckMarks.mode, ...extra });
   }
 
   window.addEventListener("message", (ev) => {
     if (ev.data?.kinema === "hello" && ev.source?.opener === window) {
       notesWindow = ev.source;
       tellNotes();
+      tellMarks();
     } else if (ev.source === notesWindow && ev.data?.kinema === "go") {
       go(ev.data.delta);
     } else if (ev.source === notesWindow && ev.data?.kinema === "mark") {
@@ -936,6 +956,7 @@
       return;
     }
     deckMarks.clear();
+    tellMarks({ clear: true });
     const a = pages[current];
     const b = pages[i];
     const direction = delta > 0 ? DIRECTION.forward : DIRECTION.backward;
@@ -961,8 +982,10 @@
   const deckMarks = setupMarks();
 
   function remoteMark({ action, x, y, mode: next }) {
-    if (Object.values(MODE).includes(next) && next !== deckMarks.mode) {
+    closeHelp();
+    if (action === "mode" && Object.values(MODE).includes(next)) {
       deckMarks.setMode(next);
+      return;
     }
     if (action === "clear") {
       deckMarks.clear();
@@ -987,6 +1010,9 @@
     deckMarks.down(deckMarks.point(ev));
   });
   document.addEventListener("pointermove", (ev) => {
+    if (deckMarks.mode === MODE.normal) {
+      return;
+    }
     deckMarks.move(deckMarks.point(ev));
   });
   for (const type of ["pointerup", "pointercancel"]) {
@@ -1032,12 +1058,16 @@
       closeHelp();
     } else if (ev.key === "Escape") {
       deckMarks.setMode(MODE.normal);
+      tellMarks();
     } else if (ev.key === "p") {
       deckMarks.toggle(MODE.pen);
+      tellMarks();
     } else if (ev.key === "l") {
       deckMarks.toggle(MODE.laser);
+      tellMarks();
     } else if (ev.key === "c") {
       deckMarks.clear();
+      tellMarks({ clear: true });
     } else if (ev.key === "f") {
       toggleFullscreen();
     } else if (ev.key === "n") {
@@ -1079,5 +1109,6 @@
       return deckMarks.count;
     },
     mark: remoteMark,
+    tellMarks,
   };
 })();

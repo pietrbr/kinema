@@ -7,7 +7,7 @@ const SCREEN_FRACTION = 0.8;
 const DRAG_INTERVAL_S = 1 / 60;
 const VIRTUAL_WIDTH = 1920;
 const VIRTUAL_REFRESH_HZ = 60;
-const VIRTUAL_WAIT_S = 3;
+const VIRTUAL_WAIT_S = 10;
 const POINTS_PER_MM = 96 / 25.4;
 const KINEMA_DISPLAY_ID = 0x4b4e;
 
@@ -98,6 +98,9 @@ function onMessage(_controller, message) {
     }
   } else if (body?.kinema === "hello" && notesView) {
     evalIn(notesView, `window.kinemaNotes(${lastPage})`);
+    evalIn(deckView, "window.kinema.tellMarks()");
+  } else if (body?.kinema === "marks" && notesView) {
+    evalIn(notesView, `window.kinemaMarks(${JSON.stringify(body)})`);
   } else if (body?.kinema === "go") {
     evalIn(deckView, `window.kinema.go(${Number(body.delta)})`);
   } else if (body?.kinema === "mark") {
@@ -191,7 +194,7 @@ function screenWithId(id) {
   return null;
 }
 
-// CGVirtualDisplay is private CoreGraphics API. The screen lives as long as this process.
+// CGVirtualDisplay is private CoreGraphics API. The screen lives as long as virtualDisplay holds it.
 function virtualScreen(app, slide) {
   const cls = (name) => $.NSClassFromString(name);
   if (cls("CGVirtualDisplay").isNil()) {
@@ -264,7 +267,12 @@ function run(argv) {
   const app = $.NSApplication.sharedApplication;
   app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
   app.mainMenu = appMenu();
-  const screen = slide.notes ? virtualScreen(app, slide) : null;
+  let screen = null;
+  try {
+    screen = slide.notes ? virtualScreen(app, slide) : null;
+  } catch (err) {
+    console.log("kinema: " + err);
+  }
   if (slide.notes && !screen) {
     virtualDisplay = null;
     console.log("kinema: cannot create a virtual screen, so the slides open in a window");

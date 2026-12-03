@@ -82,6 +82,8 @@ def check_notes_marks(main, notes) -> list[str]:
     )
     notes.keyboard.press("c")
     main.wait_for_function("window.kinema.marks === 0", timeout=STEP_TIMEOUT_MS)
+    main.keyboard.press("Escape")
+    notes.wait_for_function("document.body.dataset.mode === 'normal'", timeout=STEP_TIMEOUT_MS)
     return errors
 
 
@@ -105,14 +107,9 @@ def check_notes(browser, url: str) -> list[str]:
             "document.getElementById('kn-count').textContent.startsWith('2 /')",
             timeout=STEP_TIMEOUT_MS,
         )
-    except Error as exc:
-        errors.append(f"the notes window did not follow the main window: {exc.message}")
-        context.close()
-        return errors
-    try:
         errors += check_notes_marks(main, notes)
     except Error as exc:
-        errors.append(f"the notes window did not draw on the main window: {exc.message}")
+        errors.append(f"the notes window check stopped: {exc.message}")
     finally:
         context.close()
     return errors
