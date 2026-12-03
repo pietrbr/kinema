@@ -21,6 +21,7 @@ let notesView = null;
 let deckPath = "";
 let lastPage = 0;
 let menuTarget = null;
+let presentActivity = null;
 
 function followMouse() {
   const start = $.NSEvent.mouseLocation;
@@ -211,6 +212,14 @@ function run(argv) {
   presentWindow = win;
   const web = deckWebView("");
   deckView = web;
+  // Screen sharing captures the slides window even when another window covers it.
+  if (web.respondsToSelector("_setWindowOcclusionDetectionEnabled:")) {
+    web._setWindowOcclusionDetectionEnabled(false);
+  }
+  presentActivity = $.NSProcessInfo.processInfo.beginActivityWithOptionsReason(
+    Number($.NSActivityUserInitiated) + Number($.NSActivityLatencyCritical),
+    $("presenting"),
+  );
   win.contentView = web;
   win.makeKeyAndOrderFront(null);
   win.makeFirstResponder(web);
