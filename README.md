@@ -38,11 +38,13 @@ To see your `\note` text in a second window, load the package with `\usepackage[
 
 With the `notes` option, if any slide has a note, the build also writes `talk-notes.pdf`: a letter-size document with a heading for each slide and its note text below. To write only the notes PDF, which is faster, run `kinema --notes talk.tex`.
 
-To share the deck in a video call on macOS, open it in a window with the slide aspect ratio. Then share that window:
+To share the deck in a video call on macOS, open it in the present window:
 
 ```sh
 kinema --present talk.html
 ```
+
+If the deck has notes, kinema creates a virtual screen with the slide aspect ratio and puts the slides on it. The notes window opens on your screen. In the video call, share the virtual screen. Without notes, the slides open in a window with the slide aspect ratio, and you share that window.
 
 You build the PDF as usual, for example with `latexmk`. On Overleaf, upload `kinema.sty` for the PDF build.
 

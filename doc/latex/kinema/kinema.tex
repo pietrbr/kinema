@@ -445,7 +445,9 @@ can then share the main window in a video call and keep it behind the notes wind
 If you reload the main window, press \cmd{n} again to connect the notes window.
 
 In the present window, \cmd{n} opens the notes window as a second macOS window
-with a title bar. Closing it hides it, and \cmd{n} shows it again.
+with a title bar. Closing it hides it, and \cmd{n} shows it again. On a virtual
+screen, the notes window has no close button, and Cmd-W in it closes the present
+window.
 
 With the \cmd{notes} option, if any slide has a note, the build also writes
 \cmd{talk-notes.pdf}. It is a
@@ -480,6 +482,16 @@ The window has these controls:
 \end{itemize}
 When the window opens, the laser pointer is on. The \cmd{f} key does nothing in
 this window. On other systems, open the deck in Chrome and share its tab.
+
+If the deck has notes, \cmd{kinema --present} creates a virtual screen, a screen
+with no monitor. The virtual screen is 1920 pixels wide and has the slide aspect
+ratio. The slides window fills it, and the notes window opens on your screen. In
+the video call, share the virtual screen or the slides window. Use the laser and
+the pen in the notes window. The mouse can move onto the virtual screen, where you
+cannot see it. Move it back the same way. The virtual screen goes away when the
+present window closes. If macOS cannot create it, the slides open in a window as
+before, and \cmd{kinema} prints a message. Only one present window at a time can
+have a virtual screen.
 
 The URL takes these parameters:
 \begin{description}

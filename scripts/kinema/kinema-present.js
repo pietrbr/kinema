@@ -5,6 +5,11 @@ ObjC.import("WebKit");
 
 const SCREEN_FRACTION = 0.8;
 const DRAG_INTERVAL_S = 1 / 60;
+const VIRTUAL_WIDTH = 1920;
+const VIRTUAL_REFRESH_HZ = 60;
+const VIRTUAL_WAIT_S = 3;
+const POINTS_PER_MM = 96 / 25.4;
+const KINEMA_DISPLAY_ID = 0x4b4e;
 
 ObjC.registerSubclass({
   name: "KinemaWindow",
@@ -22,6 +27,7 @@ let deckPath = "";
 let lastPage = 0;
 let menuTarget = null;
 let presentActivity = null;
+let virtualDisplay = null;
 
 function followMouse() {
   const start = $.NSEvent.mouseLocation;
@@ -66,7 +72,7 @@ function openNotes(page) {
   }
   notesWindow = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
     notesScreen().visibleFrame,
-    $.NSWindowStyleMaskTitled | $.NSWindowStyleMaskClosable |
+    $.NSWindowStyleMaskTitled | (virtualDisplay ? 0 : $.NSWindowStyleMaskClosable) |
       $.NSWindowStyleMaskMiniaturizable | $.NSWindowStyleMaskResizable,
     $.NSBackingStoreBuffered,
     false,
@@ -106,7 +112,7 @@ ObjC.registerSubclass({
     "closeWindow:": {
       types: ["void", ["id"]],
       implementation: () => {
-        if (notesWindow?.isKeyWindow) {
+        if (notesWindow?.isKeyWindow && !virtualDisplay) {
           notesWindow.orderOut(null);
           return;
         }
@@ -158,7 +164,7 @@ function slideSize(path) {
     throw new Error("no slide in " + path + "; build it with kinema first");
   }
   const pages = html.includes("data-kn-notes=''") ? 2 : 1;
-  return { width: Number(m[1]) / pages, height: Number(m[2]) };
+  return { width: Number(m[1]) / pages, height: Number(m[2]), notes: pages === 2 };
 }
 
 function frameFor(slide) {
@@ -172,6 +178,63 @@ function frameFor(slide) {
   const x = area.origin.x + (area.size.width - w) / 2;
   const y = area.origin.y + (area.size.height - h) / 2;
   return $.NSMakeRect(x, y, w, h);
+}
+
+function screenWithId(id) {
+  const screens = $.NSScreen.screens;
+  for (let i = 0; i < screens.count; i++) {
+    const screen = screens.objectAtIndex(i);
+    if (Number(ObjC.unwrap(screen.deviceDescription.objectForKey("NSScreenNumber"))) === id) {
+      return screen;
+    }
+  }
+  return null;
+}
+
+// CGVirtualDisplay is private CoreGraphics API. The screen lives as long as this process.
+function virtualScreen(app, slide) {
+  const cls = (name) => $.NSClassFromString(name);
+  if (cls("CGVirtualDisplay").isNil()) {
+    return null;
+  }
+  const width = VIRTUAL_WIDTH;
+  const height = 2 * Math.round((width * slide.height) / slide.width / 2);
+  const descriptor = cls("CGVirtualDisplayDescriptor").alloc.init;
+  descriptor.name = $("kinema");
+  descriptor.maxPixelsWide = width;
+  descriptor.maxPixelsHigh = height;
+  descriptor.sizeInMillimeters = $.NSMakeSize(width / POINTS_PER_MM, height / POINTS_PER_MM);
+  descriptor.vendorID = KINEMA_DISPLAY_ID;
+  descriptor.productID = KINEMA_DISPLAY_ID;
+  descriptor.serialNum = 1;
+  descriptor.queue = $.NSOperationQueue.mainQueue.underlyingQueue;
+  const display = cls("CGVirtualDisplay").alloc.initWithDescriptor(descriptor);
+  if (display.isNil()) {
+    return null;
+  }
+  const settings = cls("CGVirtualDisplaySettings").alloc.init;
+  settings.hiDPI = 0;
+  settings.modes = $([
+    cls("CGVirtualDisplayMode").alloc.initWithWidthHeightRefreshRate(width, height, VIRTUAL_REFRESH_HZ),
+  ]);
+  if (!display.applySettings(settings)) {
+    return null;
+  }
+  virtualDisplay = display;
+  const id = Number(display.displayID);
+  const until = $.NSDate.dateWithTimeIntervalSinceNow(VIRTUAL_WAIT_S);
+  while (!screenWithId(id) && $.NSDate.date.compare(until) < 0) {
+    const ev = app.nextEventMatchingMaskUntilDateInModeDequeue(
+      Number.MAX_SAFE_INTEGER,
+      $.NSDate.dateWithTimeIntervalSinceNow(0.05),
+      $.NSDefaultRunLoopMode,
+      true,
+    );
+    if (!ev.isNil()) {
+      app.sendEvent(ev);
+    }
+  }
+  return screenWithId(id);
 }
 
 function appMenu() {
@@ -201,9 +264,14 @@ function run(argv) {
   const app = $.NSApplication.sharedApplication;
   app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
   app.mainMenu = appMenu();
+  const screen = slide.notes ? virtualScreen(app, slide) : null;
+  if (slide.notes && !screen) {
+    virtualDisplay = null;
+    console.log("kinema: cannot create a virtual screen, so the slides open in a window");
+  }
 
   const win = $.KinemaWindow.alloc.initWithContentRectStyleMaskBackingDefer(
-    frame,
+    screen ? screen.frame : frame,
     $.NSWindowStyleMaskBorderless | $.NSWindowStyleMaskResizable,
     $.NSBackingStoreBuffered,
     false,
@@ -225,6 +293,10 @@ function run(argv) {
   win.contentView = web;
   win.makeKeyAndOrderFront(null);
   win.makeFirstResponder(web);
+  if (screen) {
+    win.level = Number($.NSStatusWindowLevel);
+    openNotes(0);
+  }
   app.activateIgnoringOtherApps(true);
   app.run;
 }
