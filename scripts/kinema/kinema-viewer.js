@@ -14,13 +14,12 @@
   const PEN_WIDTH = 0.004;
   const LASER_RADIUS = 0.007;
   const LASER_TRAIL_MS = 250;
+  const MODE_KEYS = { p: MODE.pen, l: MODE.laser };
+  const REMOTE_MARKS = new Set(["down", "move", "up", "leave"]);
 
   const pages = [...document.querySelectorAll(".page")];
   const overlay = document.getElementById("overlay");
   const marks = document.getElementById("marks");
-  const ink = marks.appendChild(document.createElementNS(SVG_NS, "g"));
-  const trail = marks.appendChild(document.createElementNS(SVG_NS, "path"));
-  const dot = marks.appendChild(document.createElementNS(SVG_NS, "circle"));
   let current = 0;
   let steps = [];
   let raf = 0;
@@ -64,16 +63,124 @@
     return copy;
   }
 
+  function markLayer(svg) {
+    const width = svg.viewBox.baseVal.width;
+    const add = (tag) => svg.appendChild(document.createElementNS(SVG_NS, tag));
+    const ink = add("g");
+    const trail = add("path");
+    const dot = add("circle");
+    ink.setAttribute("stroke-width", String(PEN_WIDTH * width));
+    trail.setAttribute("stroke-width", String(LASER_RADIUS * width));
+    dot.setAttribute("r", String(LASER_RADIUS * width));
+    dot.setAttribute("visibility", "hidden");
+    let mode = MODE.normal;
+    let stroke = null;
+    let strokePath = "";
+    let points = [];
+
+    function drawTrail() {
+      const now = performance.now();
+      points = points.filter((q) => now - q.t < LASER_TRAIL_MS);
+      if (points.length < 2) {
+        trail.removeAttribute("d");
+      } else {
+        trail.setAttribute("d", points.map((q, k) => `${k ? "L" : "M"}${q.x} ${q.y}`).join(""));
+      }
+      if (points.length > 0) {
+        requestAnimationFrame(drawTrail);
+      }
+    }
+
+    const layer = {
+      get mode() {
+        return mode;
+      },
+      get count() {
+        return ink.childElementCount;
+      },
+      point(ev) {
+        return new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse());
+      },
+      setMode(next) {
+        mode = next;
+        document.body.dataset.mode = next;
+        stroke = null;
+        if (next !== MODE.laser) {
+          dot.setAttribute("visibility", "hidden");
+          points = [];
+          trail.removeAttribute("d");
+        }
+      },
+      toggle(next) {
+        layer.setMode(mode === next ? MODE.normal : next);
+      },
+      clear() {
+        ink.replaceChildren();
+        stroke = null;
+      },
+      down(q) {
+        if (mode !== MODE.pen) {
+          return;
+        }
+        strokePath = `M${q.x} ${q.y}`;
+        stroke = ink.appendChild(document.createElementNS(SVG_NS, "path"));
+        stroke.setAttribute("d", strokePath);
+      },
+      move(q) {
+        if (mode === MODE.laser) {
+          dot.setAttribute("cx", String(q.x));
+          dot.setAttribute("cy", String(q.y));
+          dot.setAttribute("visibility", "visible");
+          if (points.length === 0) {
+            requestAnimationFrame(drawTrail);
+          }
+          points.push({ x: q.x, y: q.y, t: performance.now() });
+          return;
+        }
+        if (!stroke) {
+          return;
+        }
+        strokePath += `L${q.x} ${q.y}`;
+        stroke.setAttribute("d", strokePath);
+      },
+      up() {
+        stroke = null;
+      },
+      leave() {
+        dot.setAttribute("visibility", "hidden");
+      },
+    };
+    return layer;
+  }
+
+  function toDeck(message) {
+    if (nativeWindow) {
+      nativeWindow.postMessage(message);
+    } else {
+      window.opener?.postMessage(message, "*");
+    }
+  }
+
   function showNotes() {
     document.body.dataset.view = "notes";
     const slot = (id) => document.getElementById(id);
     const timer = slot("kn-timer");
     let started = performance.now();
+    const preview = slot("kn-current");
+    const previewMarks = document.createElementNS(SVG_NS, "svg");
+    previewMarks.id = "kn-marks";
+    previewMarks.setAttribute("viewBox", halfBox(pages[0].querySelector("svg"), SIDE.slide));
+    const layer = markLayer(previewMarks);
+    let shown = -1;
     const render = (i) => {
       const note = pageCopy(i, SIDE.note, "kn-n-");
       note.setAttribute("preserveAspectRatio", "xMidYMin meet");
       slot("kn-note").replaceChildren(note);
-      slot("kn-current").replaceChildren(pageCopy(i, SIDE.slide, "kn-c-"));
+      preview.replaceChildren(pageCopy(i, SIDE.slide, "kn-c-"), previewMarks);
+      if (i !== shown) {
+        layer.clear();
+      }
+      shown = i;
       const next = pages
         .slice(i + 1, i + 1 + NEXT_SLIDES)
         .map((_, k) => pageCopy(i + 1 + k, SIDE.slide, `kn-x${k}-`));
@@ -101,6 +208,21 @@
         tick();
         return;
       }
+      if (MODE_KEYS[ev.key] && !ev.repeat) {
+        layer.toggle(MODE_KEYS[ev.key]);
+        toDeck({ kinema: "mark", action: "mode", mode: layer.mode });
+        return;
+      }
+      if (ev.key === "Escape") {
+        layer.setMode(MODE.normal);
+        toDeck({ kinema: "mark", action: "mode", mode: layer.mode });
+        return;
+      }
+      if (ev.key === "c") {
+        layer.clear();
+        toDeck({ kinema: "mark", action: "clear" });
+        return;
+      }
       const delta = ["ArrowRight", "PageDown", " "].includes(ev.key)
         ? 1
         : ["ArrowLeft", "PageUp"].includes(ev.key)
@@ -108,22 +230,34 @@
           : 0;
       if (delta) {
         ev.preventDefault();
-        const message = { kinema: "go", delta };
-        if (nativeWindow) {
-          nativeWindow.postMessage(message);
-        } else {
-          window.opener?.postMessage(message, "*");
-        }
+        toDeck({ kinema: "go", delta });
       }
     });
+    const mark = (action, ev) => {
+      if (layer.mode === MODE.normal) {
+        return;
+      }
+      const q = layer.point(ev);
+      layer[action](q);
+      toDeck({ kinema: "mark", action, x: q.x, y: q.y, mode: layer.mode });
+    };
+    preview.addEventListener("pointerdown", (ev) => {
+      if (layer.mode !== MODE.pen || ev.button !== 0) {
+        return;
+      }
+      preview.setPointerCapture(ev.pointerId);
+      mark("down", ev);
+    });
+    preview.addEventListener("pointermove", (ev) => mark("move", ev));
+    preview.addEventListener("pointerleave", (ev) => mark("leave", ev));
+    for (const type of ["pointerup", "pointercancel"]) {
+      document.addEventListener(type, (ev) => mark("up", ev));
+    }
+    layer.setMode(nativeWindow ? MODE.laser : MODE.normal);
     render(startPage());
     tick();
     setInterval(tick, 1000);
-    if (nativeWindow) {
-      nativeWindow.postMessage({ kinema: "hello" });
-    } else {
-      window.opener?.postMessage({ kinema: "hello" }, "*");
-    }
+    toDeck({ kinema: "hello" });
   }
 
   if (HAS_NOTES && params.has("notes")) {
@@ -182,6 +316,8 @@
       tellNotes();
     } else if (ev.source === notesWindow && ev.data?.kinema === "go") {
       go(ev.data.delta);
+    } else if (ev.source === notesWindow && ev.data?.kinema === "mark") {
+      remoteMark(ev.data);
     }
   });
 
@@ -799,7 +935,7 @@
     if (i < 0 || i >= pages.length) {
       return;
     }
-    clearMarks();
+    deckMarks.clear();
     const a = pages[current];
     const b = pages[i];
     const direction = delta > 0 ? DIRECTION.forward : DIRECTION.backward;
@@ -812,74 +948,29 @@
     run([main, enter].filter(Boolean));
   }
 
-  let mode = MODE.normal;
-  let stroke = null;
-  let strokePath = "";
   let skipClick = false;
-  let laserPoints = [];
 
   function setupMarks() {
     const slide = pages[0].querySelector("svg");
     const { width, height } = slide.viewBox.baseVal;
     document.getElementById("deck").style.setProperty("--kn-ratio", `${width} / ${height}`);
     marks.setAttribute("viewBox", slide.getAttribute("viewBox"));
-    ink.setAttribute("stroke-width", String(PEN_WIDTH * width));
-    trail.setAttribute("stroke-width", String(LASER_RADIUS * width));
-    dot.setAttribute("r", String(LASER_RADIUS * width));
-    dot.setAttribute("visibility", "hidden");
+    return markLayer(marks);
   }
 
-  function slidePoint(ev) {
-    return new DOMPoint(ev.clientX, ev.clientY).matrixTransform(
-      marks.getScreenCTM().inverse(),
-    );
-  }
+  const deckMarks = setupMarks();
 
-  function clearMarks() {
-    ink.replaceChildren();
-    stroke = null;
-  }
-
-  function setMode(next) {
-    mode = next;
-    document.body.dataset.mode = next;
-    stroke = null;
-    if (next !== MODE.laser) {
-      dot.setAttribute("visibility", "hidden");
-      laserPoints = [];
-      trail.removeAttribute("d");
+  function remoteMark({ action, x, y, mode: next }) {
+    if (Object.values(MODE).includes(next) && next !== deckMarks.mode) {
+      deckMarks.setMode(next);
     }
-  }
-
-  function toggleMode(next) {
-    setMode(mode === next ? MODE.normal : next);
-  }
-
-  function drawTrail() {
-    const now = performance.now();
-    laserPoints = laserPoints.filter((q) => now - q.t < LASER_TRAIL_MS);
-    if (laserPoints.length < 2) {
-      trail.removeAttribute("d");
-    } else {
-      trail.setAttribute(
-        "d",
-        laserPoints.map((q, k) => `${k ? "L" : "M"}${q.x} ${q.y}`).join(""),
-      );
+    if (action === "clear") {
+      deckMarks.clear();
+      return;
     }
-    if (laserPoints.length > 0) {
-      requestAnimationFrame(drawTrail);
+    if (REMOTE_MARKS.has(action)) {
+      deckMarks[action](new DOMPoint(x, y));
     }
-  }
-
-  function moveLaser(ev) {
-    const q = slidePoint(ev);
-    dot.setAttribute("cx", String(q.x));
-    dot.setAttribute("cy", String(q.y));
-    dot.setAttribute("visibility", "visible");
-    if (laserPoints.length === 0) {
-      requestAnimationFrame(drawTrail);
-    }
-    laserPoints.push({ x: q.x, y: q.y, t: performance.now() });
   }
 
   document.addEventListener("pointerdown", (ev) => {
@@ -889,34 +980,22 @@
       nativeWindow.postMessage("drag");
       return;
     }
-    if (mode !== MODE.pen || ev.button !== 0 || help.classList.contains("open")) {
+    if (deckMarks.mode !== MODE.pen || ev.button !== 0 || help.classList.contains("open")) {
       return;
     }
     skipClick = true;
-    const q = slidePoint(ev);
-    strokePath = `M${q.x} ${q.y}`;
-    stroke = ink.appendChild(document.createElementNS(SVG_NS, "path"));
-    stroke.setAttribute("d", strokePath);
+    deckMarks.down(deckMarks.point(ev));
   });
   document.addEventListener("pointermove", (ev) => {
-    if (mode === MODE.laser) {
-      moveLaser(ev);
-      return;
-    }
-    if (!stroke) {
-      return;
-    }
-    const q = slidePoint(ev);
-    strokePath += `L${q.x} ${q.y}`;
-    stroke.setAttribute("d", strokePath);
+    deckMarks.move(deckMarks.point(ev));
   });
   for (const type of ["pointerup", "pointercancel"]) {
     document.addEventListener(type, () => {
-      stroke = null;
+      deckMarks.up();
     });
   }
   document.documentElement.addEventListener("pointerleave", () => {
-    dot.setAttribute("visibility", "hidden");
+    deckMarks.leave();
   });
 
   function toggleFullscreen() {
@@ -952,13 +1031,13 @@
     } else if (ev.key === "Escape" && help.classList.contains("open")) {
       closeHelp();
     } else if (ev.key === "Escape") {
-      setMode(MODE.normal);
+      deckMarks.setMode(MODE.normal);
     } else if (ev.key === "p") {
-      toggleMode(MODE.pen);
+      deckMarks.toggle(MODE.pen);
     } else if (ev.key === "l") {
-      toggleMode(MODE.laser);
+      deckMarks.toggle(MODE.laser);
     } else if (ev.key === "c") {
-      clearMarks();
+      deckMarks.clear();
     } else if (ev.key === "f") {
       toggleFullscreen();
     } else if (ev.key === "n") {
@@ -983,8 +1062,7 @@
   document.body.dataset.fullscreen = String(Boolean(document.fullscreenEnabled));
   document.body.dataset.native = String(Boolean(nativeWindow));
   document.body.dataset.notes = String(HAS_NOTES);
-  setupMarks();
-  setMode(nativeWindow ? MODE.laser : MODE.normal);
+  deckMarks.setMode(nativeWindow ? MODE.laser : MODE.normal);
   setCurrent(startPage());
   window.kinema = {
     go,
@@ -995,10 +1073,11 @@
       return steps.length > 0;
     },
     get mode() {
-      return mode;
+      return deckMarks.mode;
     },
     get marks() {
-      return ink.childElementCount;
+      return deckMarks.count;
     },
+    mark: remoteMark,
   };
 })();

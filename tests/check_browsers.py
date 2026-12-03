@@ -61,6 +61,30 @@ def check_marks(page, url: str) -> list[str]:
     return errors
 
 
+def check_notes_marks(main, notes) -> list[str]:
+    errors = []
+    box = notes.locator("#kn-current").bounding_box()
+    cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    notes.keyboard.press("p")
+    main.wait_for_function("window.kinema.mode === 'pen'", timeout=STEP_TIMEOUT_MS)
+    notes.mouse.move(cx, cy)
+    notes.mouse.down()
+    notes.mouse.move(cx + 40, cy + 20)
+    notes.mouse.up()
+    main.wait_for_function("window.kinema.marks === 1", timeout=STEP_TIMEOUT_MS)
+    if notes.evaluate("document.querySelectorAll('#kn-marks g path').length") != 1:
+        errors.append("a pen stroke in the notes window left no mark there")
+    notes.keyboard.press("l")
+    notes.mouse.move(cx, cy)
+    main.wait_for_function(
+        "document.querySelector('#marks circle').getAttribute('visibility') === 'visible'",
+        timeout=STEP_TIMEOUT_MS,
+    )
+    notes.keyboard.press("c")
+    main.wait_for_function("window.kinema.marks === 0", timeout=STEP_TIMEOUT_MS)
+    return errors
+
+
 def check_notes(browser, url: str) -> list[str]:
     errors = []
     context = browser.new_context(viewport=VIEWPORT)
@@ -83,6 +107,12 @@ def check_notes(browser, url: str) -> list[str]:
         )
     except Error as exc:
         errors.append(f"the notes window did not follow the main window: {exc.message}")
+        context.close()
+        return errors
+    try:
+        errors += check_notes_marks(main, notes)
+    except Error as exc:
+        errors.append(f"the notes window did not draw on the main window: {exc.message}")
     finally:
         context.close()
     return errors

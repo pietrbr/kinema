@@ -94,6 +94,8 @@ function onMessage(_controller, message) {
     evalIn(notesView, `window.kinemaNotes(${lastPage})`);
   } else if (body?.kinema === "go") {
     evalIn(deckView, `window.kinema.go(${Number(body.delta)})`);
+  } else if (body?.kinema === "mark") {
+    evalIn(deckView, `window.kinema.mark(${JSON.stringify(body)})`);
   }
 }
 
