@@ -31,7 +31,7 @@
   const HAS_NOTES = Boolean(pages[0]?.querySelector("[data-kn-notes]"));
   const SIDE = { slide: 0, note: 1 };
   const NOTES_WINDOW = "kinema-notes";
-  const NEXT_SLIDES = 2;
+  const NEXT_SLIDES = 3;
   const GHOST_PAINT = [
     "fill",
     "stroke",
