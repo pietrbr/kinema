@@ -7,6 +7,7 @@
   const SPEED = Number(params.get("speed") ?? 1);
   const FREEZE = params.has("freeze") ? Number(params.get("freeze")) : null;
   const DURATION = { morph: 700, staged: 1300, zoom: 1000, enter: 550 };
+  const BACKDROP_COVER = 0.98;
   const TRANSITION_DURATION = { fade: 450, push: 550 };
   const DIRECTION = { forward: 1, backward: -1 };
   const nativeWindow = window.webkit?.messageHandlers?.kinema;
@@ -566,24 +567,47 @@
     return { subs, cost: Math.max(...subs.map((sub) => sub.cost)) };
   }
 
+  function color(v) {
+    const m = v.match(/^rgba?\(([^)]*)\)$/);
+    const rgba = m
+      ? m[1]
+          .split(/[\s,/]+/)
+          .filter(Boolean)
+          .map(Number)
+      : null;
+    return { raw: v, rgba: rgba && [...rgba.slice(0, 3), rgba[3] ?? 1] };
+  }
+
   function paint(el) {
     const style = getComputedStyle(el);
-    const color = (v) => {
-      const m = v.match(/^rgba?\(([^)]*)\)$/);
-      const rgba = m
-        ? m[1]
-            .split(/[\s,/]+/)
-            .filter(Boolean)
-            .map(Number)
-        : null;
-      return { raw: v, rgba: rgba && [...rgba.slice(0, 3), rgba[3] ?? 1] };
-    };
     return {
       fill: color(style.fill),
       stroke: color(style.stroke),
       width: parseFloat(style.strokeWidth) || 0,
       rule: style.fillRule,
     };
+  }
+
+  function backdrop(page) {
+    const svg = page.querySelector("svg");
+    const { x, y, width, height } = svg.viewBox.baseVal;
+    const slack = (1 - BACKDROP_COVER) * Math.max(width, height);
+    for (const r of svg.querySelectorAll("rect")) {
+      if (r.closest("defs, clipPath, mask, pattern")) {
+        continue;
+      }
+      const box = rootRect(r);
+      const fill = paint(r).fill;
+      const covers =
+        box.x <= x + slack &&
+        box.y <= y + slack &&
+        box.w >= BACKDROP_COVER * width &&
+        box.h >= BACKDROP_COVER * height;
+      if (covers && fill.rgba?.[3] === 1) {
+        return fill;
+      }
+    }
+    return color(getComputedStyle(page).backgroundColor);
   }
 
   function samePaint(a, b) {
@@ -687,6 +711,7 @@
     show(b, 2);
     b.style.opacity = "0";
     const tracks = [];
+    const steady = [];
     const hidden = new Set();
     for (const [ga, gb] of morphs) {
       const from = [...ga.querySelectorAll("path")].filter((p) => !p.closest("clipPath"));
@@ -700,13 +725,15 @@
           from[k].getAttribute("d") === to[k].getAttribute("d") &&
           String(ma) === String(mb);
         if (unchanged && samePaint(pa, pb)) {
+          steady.push([from[k], to[k]]);
           continue;
         }
         const c = correspond(from[k], to[k], ma, mb);
         if (!c || (c.cost < EPSILON && samePaint(pa, pb))) {
+          steady.push([from[k], to[k]]);
           continue;
         }
-        tracks.push({ subs: c.subs, from: pa, to: pb });
+        tracks.push({ subs: c.subs, from: pa, to: pb, src: from[k] });
         hidden.add(from[k]).add(to[k]);
       }
     }
@@ -715,6 +742,7 @@
       const ra = rootRect(ga);
       const rb = rootRect(gb);
       if (sameRect(ra, rb)) {
+        steady.push([ga, gb]);
         continue;
       }
       clones.push({ ra, rb, srcA: ga, srcB: gb });
@@ -728,10 +756,17 @@
       "viewBox",
       b.querySelector("svg").getAttribute("viewBox"),
     );
-    show(a, 1);
-    for (const t of tracks) {
-      t.el = overlay.appendChild(document.createElementNS(SVG_NS, "path"));
+    const staged = !sameFrame(a, b);
+    const cover = staged ? overlay.appendChild(document.createElementNS(SVG_NS, "rect")) : null;
+    if (cover) {
+      const { x, y, width, height } = b.querySelector("svg").viewBox.baseVal;
+      cover.setAttribute("x", String(x));
+      cover.setAttribute("y", String(y));
+      cover.setAttribute("width", String(width));
+      cover.setAttribute("height", String(height));
     }
+    const covers = staged ? [backdrop(a), backdrop(b)] : [];
+    show(a, 1);
     const ghost = (src) => {
       const style = getComputedStyle(src);
       const wrap = overlay.appendChild(document.createElementNS(SVG_NS, "g"));
@@ -741,22 +776,44 @@
       wrap.appendChild(src.cloneNode(true));
       return wrap;
     };
+    const pinned = (src) => {
+      const g = ghost(src);
+      g.setAttribute("transform", String(toRoot(src)));
+      hidden.add(src);
+      return g;
+    };
+    if (staged) {
+      for (const [sa, sb] of steady) {
+        pinned(sa);
+        hidden.add(sb);
+      }
+    }
+    for (const t of tracks) {
+      t.el = overlay.appendChild(document.createElementNS(SVG_NS, "path"));
+    }
     for (const c of clones) {
       c.ga = ghost(c.srcA);
       c.gb = ghost(c.srcB);
     }
+    const sources = [...clones.map((c) => c.srcA), ...tracks.map((t) => t.src)];
+    const above = (src, f) => {
+      const pos = src.compareDocumentPosition(f);
+      return (
+        src.closest("[data-kn-picture]") === f.closest("[data-kn-picture]") &&
+        pos & Node.DOCUMENT_POSITION_FOLLOWING &&
+        !(pos & Node.DOCUMENT_POSITION_CONTAINED_BY)
+      );
+    };
+    const layers = staged
+      ? [...a.querySelectorAll("[data-kn-fade]")].filter((f) => sources.some((src) => above(src, f)))
+      : [];
+    const lifts = layers.map(pinned);
     for (const g of hidden) {
       g.style.visibility = "hidden";
     }
-    const staged = !sameFrame(a, b);
     const phases = staged
-      ? { out: [0, 0.25], morph: [0.2, 0.8], in: [0.75, 1] }
+      ? { out: [0, 0.25], morph: [0.25, 0.75], in: [0.75, 1] }
       : { out: null, morph: [0, 1], in: [0.35, 1] };
-    const pictures = [...hidden]
-      .filter((g) => a.contains(g))
-      .map((g) => g.closest("[data-kn-picture]"))
-      .filter(Boolean);
-    const faded = staged ? [...new Set(pictures)] : [];
     const mix = (x, y, e) => {
       if (!x.rgba || !y.rgba) {
         return e < 0.5 ? x.raw : y.raw;
@@ -768,9 +825,6 @@
       duration: staged ? DURATION.staged : DURATION.morph,
       render(t) {
         const e = smooth(...phases.morph, t);
-        for (const g of faded) {
-          g.style.opacity = String(1 - smooth(...phases.out, t));
-        }
         for (const { el, subs, from, to } of tracks) {
           let d = "";
           for (const sub of subs) {
@@ -803,13 +857,23 @@
           c.ga.setAttribute("opacity", String(1 - e));
           c.gb.setAttribute("opacity", String(e));
         }
-        b.style.opacity = String(smooth(...phases.in, t));
+        if (!cover) {
+          b.style.opacity = String(smooth(...phases.in, t));
+          return;
+        }
+        for (const g of lifts) {
+          g.setAttribute("opacity", String(1 - smooth(...phases.out, t)));
+        }
+        const arrived = t >= phases.in[0];
+        cover.setAttribute("fill", mix(...covers, e));
+        cover.setAttribute(
+          "opacity",
+          String(arrived ? 1 - smooth(...phases.in, t) : smooth(...phases.out, t)),
+        );
+        b.style.opacity = arrived ? "1" : "0";
       },
       cleanup() {
         overlay.replaceChildren();
-        for (const g of faded) {
-          g.style.opacity = "";
-        }
         for (const g of hidden) {
           g.style.visibility = "";
         }

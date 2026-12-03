@@ -258,17 +258,19 @@ over the old page from 35\,\% to 100\,\% of the animation.
 
 Between two frames, the morph runs in three phases:
 \begin{enumerate}
-	\item From 0\,\% to 25\,\%, the rest of the old picture fades out. The morphing
-	      shapes and the moving groups stay.
-	\item From 20\,\% to 80\,\%, the shapes morph and the groups move.
+	\item From 0\,\% to 25\,\%, the old page fades out to its background. The
+	      morphing shapes and the moving groups stay where they are.
+	\item From 25\,\% to 75\,\%, the shapes morph and the groups move over the empty
+	      background.
 	\item From 75\,\% to 100\,\%, the new page fades in around the finished shape.
+	      Then its new \cmd{fade} and \cmd{drawon} groups appear.
 \end{enumerate}
 Use the staged morph to zoom into one block of a diagram. Put \cmd{morph} on the
 small block and on a large block that fills the next frame. Put \cmd{move} on the
 label of the small block and on the title of the next frame.
 
-The slide title and the text outside the picture do not fade in phase 1. They
-cross-fade with the new page in phase 3.
+The background is the first rectangle that covers the whole page, as Beamer draws
+it. Without such a rectangle, the old page fades to black.
 
 \subsection{Move}
 
@@ -525,8 +527,8 @@ no network connection.
 	\item A morph does not blend dash patterns, gradients, or opacity.
 	\item The HTML deck draws text as shapes, so the viewer cannot select or copy
 	      text.
-	\item Text outside the picture does not take part in a staged morph or a camera
-	      zoom. It cross-fades with the new page.
+	\item Text outside the picture does not take part in a camera zoom. It
+	      cross-fades with the new page.
 	\item PDF figures need \cmd{pdftocairo} or an SVG copy. EPS figures do not appear in the HTML deck.
 	\item With the \cmd{notes} option, the note page does not show the slide
 	      thumbnail of the Beamer default note page.
