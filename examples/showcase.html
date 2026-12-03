@@ -80,7 +80,7 @@
         position: fixed;
         inset: 0;
         display: none;
-        grid-template: auto 1fr 1fr / 3fr 2fr;
+        grid-template: auto 3fr 2fr / 2fr 3fr;
         gap: 12px;
         padding: 12px;
         box-sizing: border-box;
@@ -105,6 +105,14 @@
       #notes svg {
         width: 100%;
         height: 100%;
+      }
+      #kn-next {
+        display: flex;
+        gap: 12px;
+      }
+      #kn-next svg {
+        flex: 1 1 0;
+        min-width: 0;
       }
       #kn-bar {
         display: flex;
@@ -6458,6 +6466,10 @@
           <td><kbd>&larr;</kbd> <kbd>Page Up</kbd></td>
           <td>previous page</td>
         </tr>
+        <tr>
+          <td><kbd>v</kbd></td>
+          <td>play or pause the video on the page</td>
+        </tr>
         <tr class="kn-fullscreen">
           <td><kbd>f</kbd></td>
           <td>full screen on and off</td>
@@ -6530,6 +6542,15 @@
   const HAS_NOTES = Boolean(pages[0]?.querySelector("[data-kn-notes]"));
   const SIDE = { slide: 0, note: 1 };
   const NOTES_WINDOW = "kinema-notes";
+  const NEXT_SLIDES = 2;
+  const GHOST_PAINT = [
+    "fill",
+    "stroke",
+    "stroke-width",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-miterlimit",
+  ];
   const startPage = () => {
     const start = Number.parseInt(params.get("page") ?? "1", 10);
     return Math.max(0, Math.min(pages.length - 1, (Number.isNaN(start) ? 1 : start) - 1));
@@ -6563,9 +6584,10 @@
       note.setAttribute("preserveAspectRatio", "xMidYMin meet");
       slot("kn-note").replaceChildren(note);
       slot("kn-current").replaceChildren(pageCopy(i, SIDE.slide, "kn-c-"));
-      slot("kn-next").replaceChildren(
-        i + 1 < pages.length ? pageCopy(i + 1, SIDE.slide, "kn-x-") : "",
-      );
+      const next = pages
+        .slice(i + 1, i + 1 + NEXT_SLIDES)
+        .map((_, k) => pageCopy(i + 1 + k, SIDE.slide, `kn-x${k}-`));
+      slot("kn-next").replaceChildren(...next);
       slot("kn-count").textContent = `${i + 1} / ${pages.length}`;
     };
     const tick = () => {
@@ -6574,6 +6596,7 @@
       const ss = String(s % 60).padStart(2, "0");
       timer.textContent = `${s >= 3600 ? `${Math.floor(s / 3600)}:` : ""}${mm}:${ss}`;
     };
+    window.kinemaNotes = render;
     window.addEventListener("message", (ev) => {
       if (ev.source === window.opener && ev.data?.kinema === "page") {
         render(ev.data.page);
@@ -6595,13 +6618,22 @@
           : 0;
       if (delta) {
         ev.preventDefault();
-        window.opener?.postMessage({ kinema: "go", delta }, "*");
+        const message = { kinema: "go", delta };
+        if (nativeWindow) {
+          nativeWindow.postMessage(message);
+        } else {
+          window.opener?.postMessage(message, "*");
+        }
       }
     });
     render(startPage());
     tick();
     setInterval(tick, 1000);
-    window.opener?.postMessage({ kinema: "hello" }, "*");
+    if (nativeWindow) {
+      nativeWindow.postMessage({ kinema: "hello" });
+    } else {
+      window.opener?.postMessage({ kinema: "hello" }, "*");
+    }
   }
 
   if (HAS_NOTES && params.has("notes")) {
@@ -6618,6 +6650,10 @@
 
   function openNotes() {
     if (!HAS_NOTES) {
+      return;
+    }
+    if (nativeWindow) {
+      nativeWindow.postMessage({ kinema: "notes", page: current });
       return;
     }
     if (!notesWindow || notesWindow.closed) {
@@ -6643,6 +6679,10 @@
   }
 
   function tellNotes() {
+    if (nativeWindow && HAS_NOTES) {
+      nativeWindow.postMessage({ kinema: "page", page: current });
+      return;
+    }
     notesWindow?.postMessage({ kinema: "page", page: current }, "*");
   }
 
@@ -6654,6 +6694,99 @@
       go(ev.data.delta);
     }
   });
+
+  // The player sits inside the scope, so zooms and fades reach it. Its box is laid out at
+  // screen size and scaled back, so the controls keep their normal size.
+  const XHTML_NS = "http://www.w3.org/1999/xhtml";
+  const VIDEO_TYPES = { mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", ogv: "video/ogg" };
+  const MAX_RATE = 16;
+  const FAST = /^fast=(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/;
+  function mountVideos(page) {
+    for (const g of page.querySelectorAll("[data-kn-video]")) {
+      if (g.knVideo) {
+        continue;
+      }
+      const b = g.getBBox();
+      if (b.width === 0 || b.height === 0) {
+        continue;
+      }
+      const fo = document.createElementNS(SVG_NS, "foreignObject");
+      for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.width, height: b.height })) {
+        fo.setAttribute(k, String(v));
+      }
+      const video = document.createElementNS(XHTML_NS, "video");
+      video.controls = true;
+      video.preload = "auto";
+      video.playsInline = true;
+      const poster = g.querySelector("image");
+      if (poster) {
+        video.poster = poster.getAttribute("href");
+      }
+      video.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;background:#000";
+      const k = g.getScreenCTM()?.a || 3;
+      const box = document.createElementNS(XHTML_NS, "div");
+      box.style.cssText =
+        `position:relative;width:${b.width * k}px;height:${b.height * k}px;` +
+        `transform:scale(${1 / k});transform-origin:0 0`;
+      box.appendChild(video);
+      const fast = [];
+      for (const item of g.dataset.knVideo.split("|").map((x) => x.trim())) {
+        if (item.startsWith("fast=")) {
+          const m = FAST.exec(item);
+          if (m && +m[3] > 0 && +m[3] <= MAX_RATE) {
+            fast.push({ a: +m[1], b: +m[2], rate: +m[3] });
+          } else {
+            console.warn(`kinema: ignored ${item}, expected fast=A-BxR with 0 < R <= ${MAX_RATE}`);
+          }
+          continue;
+        }
+        const source = document.createElementNS(XHTML_NS, "source");
+        source.src = item;
+        const type = VIDEO_TYPES[item.split(/[?#]/)[0].split(".").pop().toLowerCase()];
+        if (type) {
+          source.type = type;
+        }
+        video.appendChild(source);
+      }
+      if (fast.length) {
+        const badge = box.appendChild(document.createElementNS(XHTML_NS, "div"));
+        badge.style.cssText =
+          "position:absolute;top:10px;right:10px;padding:3px 8px;border-radius:4px;" +
+          "background:rgba(19,33,47,.78);color:#fff;font:600 14px/1.2 sans-serif;" +
+          "pointer-events:none;display:none";
+        const setRate = () => {
+          const seg = fast.find((f) => video.currentTime >= f.a && video.currentTime < f.b);
+          const rate = seg ? seg.rate : 1;
+          if (video.playbackRate !== rate) {
+            video.playbackRate = rate;
+          }
+          badge.textContent = `${rate}\u00d7`;
+          badge.style.display = seg ? "block" : "none";
+        };
+        for (const ev of ["timeupdate", "seeked", "play", "loadedmetadata"]) {
+          video.addEventListener(ev, setRate);
+        }
+      }
+      video.addEventListener("click", (ev) => ev.stopPropagation());
+      video.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      video.addEventListener("keydown", (ev) => ev.preventDefault());
+      fo.appendChild(box);
+      g.appendChild(fo);
+      g.knVideo = video;
+    }
+  }
+  function pauseVideos(page) {
+    for (const video of page.querySelectorAll("video")) {
+      video.pause();
+    }
+  }
+  function toggleVideo() {
+    finish();
+    const video = pages[current].querySelector("video");
+    if (video) {
+      video.paused ? video.play().catch(() => {}) : video.pause();
+    }
+  }
 
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -6952,6 +7085,7 @@
     }
     current = i;
     pages[i].classList.add("current");
+    mountVideos(pages[i]);
     document.body.dataset.page = String(i + 1);
     tellNotes();
   }
@@ -7003,8 +7137,8 @@
     const tracks = [];
     const hidden = new Set();
     for (const [ga, gb] of morphs) {
-      const from = [...ga.querySelectorAll("path")];
-      const to = [...gb.querySelectorAll("path")];
+      const from = [...ga.querySelectorAll("path")].filter((p) => !p.closest("clipPath"));
+      const to = [...gb.querySelectorAll("path")].filter((p) => !p.closest("clipPath"));
       for (let k = 0; k < Math.min(from.length, to.length); k++) {
         const pa = paint(from[k]);
         const pb = paint(to[k]);
@@ -7049,8 +7183,9 @@
     const ghost = (src) => {
       const style = getComputedStyle(src);
       const wrap = overlay.appendChild(document.createElementNS(SVG_NS, "g"));
-      wrap.setAttribute("fill", style.fill);
-      wrap.setAttribute("stroke", style.stroke);
+      for (const p of GHOST_PAINT) {
+        wrap.setAttribute(p, style.getPropertyValue(p));
+      }
       wrap.appendChild(src.cloneNode(true));
       return wrap;
     };
@@ -7270,6 +7405,7 @@
     }
     clearMarks();
     const a = pages[current];
+    pauseVideos(a);
     const b = pages[i];
     const direction = delta > 0 ? DIRECTION.forward : DIRECTION.backward;
     const main =
@@ -7413,7 +7549,7 @@
     if (ev.metaKey || ev.ctrlKey || ev.altKey) {
       return;
     }
-    if (ev.repeat && ["?", "p", "l", "f", "n"].includes(ev.key)) {
+    if (ev.repeat && ["?", "p", "l", "f", "n", "v"].includes(ev.key)) {
       return;
     }
     if (ev.key === "?") {
@@ -7426,6 +7562,8 @@
       toggleMode(MODE.pen);
     } else if (ev.key === "l") {
       toggleMode(MODE.laser);
+    } else if (ev.key === "v") {
+      toggleVideo();
     } else if (ev.key === "c") {
       clearMarks();
     } else if (ev.key === "f") {
@@ -7451,7 +7589,7 @@
 
   document.body.dataset.fullscreen = String(Boolean(document.fullscreenEnabled));
   document.body.dataset.native = String(Boolean(nativeWindow));
-  document.body.dataset.notes = String(HAS_NOTES && !nativeWindow);
+  document.body.dataset.notes = String(HAS_NOTES);
   setupMarks();
   setMode(nativeWindow ? MODE.laser : MODE.normal);
   setCurrent(startPage());

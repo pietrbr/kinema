@@ -185,6 +185,105 @@
     }
   });
 
+  // The player sits inside the scope, so zooms and fades reach it. Its box is laid out at
+  // screen size and scaled back, so the controls keep their normal size.
+  const XHTML_NS = "http://www.w3.org/1999/xhtml";
+  const VIDEO_TYPES = { mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", ogv: "video/ogg" };
+  const MAX_RATE = 16;
+  const FAST = /^fast=(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/;
+  function mountVideos(page) {
+    for (const g of page.querySelectorAll("[data-kn-video]")) {
+      if (g.knVideo) {
+        continue;
+      }
+      const b = g.getBBox();
+      if (b.width === 0 || b.height === 0) {
+        continue;
+      }
+      const fo = document.createElementNS(SVG_NS, "foreignObject");
+      for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.width, height: b.height })) {
+        fo.setAttribute(k, String(v));
+      }
+      const video = document.createElementNS(XHTML_NS, "video");
+      video.controls = true;
+      video.preload = "auto";
+      video.playsInline = true;
+      const poster = g.querySelector("image");
+      if (poster) {
+        video.poster = poster.getAttribute("href");
+      }
+      video.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;background:#000";
+      const k = g.getScreenCTM()?.a || 3;
+      const box = document.createElementNS(XHTML_NS, "div");
+      box.style.cssText =
+        `position:relative;width:${b.width * k}px;height:${b.height * k}px;` +
+        `transform:scale(${1 / k});transform-origin:0 0`;
+      box.appendChild(video);
+      const fast = [];
+      for (const item of g.dataset.knVideo.split("|").map((x) => x.trim())) {
+        if (item.startsWith("fast=")) {
+          const m = FAST.exec(item);
+          if (m && +m[3] > 0 && +m[3] <= MAX_RATE) {
+            fast.push({ a: +m[1], b: +m[2], rate: +m[3] });
+          } else {
+            console.warn(`kinema: ignored ${item}, expected fast=A-BxR with 0 < R <= ${MAX_RATE}`);
+          }
+          continue;
+        }
+        const source = document.createElementNS(XHTML_NS, "source");
+        source.src = item;
+        const type = VIDEO_TYPES[item.split(/[?#]/)[0].split(".").pop().toLowerCase()];
+        if (type) {
+          source.type = type;
+        }
+        video.appendChild(source);
+      }
+      if (fast.length) {
+        const badge = box.appendChild(document.createElementNS(XHTML_NS, "div"));
+        badge.style.cssText =
+          "position:absolute;top:10px;right:10px;padding:3px 8px;border-radius:4px;" +
+          "background:rgba(19,33,47,.78);color:#fff;font:600 14px/1.2 sans-serif;" +
+          "pointer-events:none;display:none";
+        const setRate = () => {
+          const seg = fast.find((f) => video.currentTime >= f.a && video.currentTime < f.b);
+          const rate = seg ? seg.rate : 1;
+          if (video.playbackRate !== rate) {
+            video.playbackRate = rate;
+          }
+          badge.textContent = `${rate}\u00d7`;
+          badge.style.display = seg ? "block" : "none";
+        };
+        for (const ev of ["timeupdate", "seeked", "play", "loadedmetadata"]) {
+          video.addEventListener(ev, setRate);
+        }
+      }
+      video.addEventListener("click", (ev) => ev.stopPropagation());
+      video.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      video.addEventListener("keydown", (ev) => ev.preventDefault());
+      fo.appendChild(box);
+      // pgf flips the y axis inside a picture, and the player inherits the flip: turn it
+      // back around its own box
+      const m = g.getCTM();
+      if (m && m.a * m.d - m.b * m.c < 0) {
+        fo.setAttribute("transform", `matrix(1 0 0 -1 0 ${2 * b.y + b.height})`);
+      }
+      g.appendChild(fo);
+      g.knVideo = video;
+    }
+  }
+  function pauseVideos(page) {
+    for (const video of page.querySelectorAll("video")) {
+      video.pause();
+    }
+  }
+  function toggleVideo() {
+    finish();
+    const video = pages[current].querySelector("video");
+    if (video) {
+      video.paused ? video.play().catch(() => {}) : video.pause();
+    }
+  }
+
   const clamp = (x) => Math.max(0, Math.min(1, x));
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
   const smooth = (a, b, t) => ease(clamp((t - a) / (b - a)));
@@ -482,6 +581,7 @@
     }
     current = i;
     pages[i].classList.add("current");
+    mountVideos(pages[i]);
     document.body.dataset.page = String(i + 1);
     tellNotes();
   }
@@ -801,6 +901,7 @@
     }
     clearMarks();
     const a = pages[current];
+    pauseVideos(a);
     const b = pages[i];
     const direction = delta > 0 ? DIRECTION.forward : DIRECTION.backward;
     const main =
@@ -944,7 +1045,7 @@
     if (ev.metaKey || ev.ctrlKey || ev.altKey) {
       return;
     }
-    if (ev.repeat && ["?", "p", "l", "f", "n"].includes(ev.key)) {
+    if (ev.repeat && ["?", "p", "l", "f", "n", "v"].includes(ev.key)) {
       return;
     }
     if (ev.key === "?") {
@@ -957,6 +1058,8 @@
       toggleMode(MODE.pen);
     } else if (ev.key === "l") {
       toggleMode(MODE.laser);
+    } else if (ev.key === "v") {
+      toggleVideo();
     } else if (ev.key === "c") {
       clearMarks();
     } else if (ev.key === "f") {

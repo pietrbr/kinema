@@ -19,6 +19,10 @@ HIDDEN_IN_OVERLAY = (
     "[...document.querySelectorAll('#overlay *')]"
     ".filter((e) => getComputedStyle(e).visibility === 'hidden').length"
 )
+HAS_VIDEO = "document.querySelector('[data-kn-video]') !== null"
+VIDEO_RECT = "Object.values(document.querySelector('.page.current foreignObject').getBoundingClientRect().toJSON())"
+VIDEO_UPRIGHT = "(m => m.a * m.d - m.b * m.c > 0)(document.querySelector('.page.current foreignObject').getScreenCTM())"
+COUNT_PAUSES = "HTMLMediaElement.prototype.pause = function () { window.knPauses = (window.knPauses || 0) + 1; };"
 
 
 def launchers(p):
@@ -88,6 +92,23 @@ def check_notes(browser, url: str) -> list[str]:
     return errors
 
 
+def check_video(browser, url: str) -> list[str]:
+    errors = []
+    page = browser.new_page(viewport=VIEWPORT)
+    page.add_init_script(COUNT_PAUSES)
+    page.goto(f"{url}?freeze={MID}")
+    if not page.evaluate(VIDEO_UPRIGHT):
+        errors.append("the video player is upside down")
+    before = page.evaluate(VIDEO_RECT)
+    page.keyboard.press("ArrowRight")
+    if page.evaluate(VIDEO_RECT) == before:
+        errors.append("the video player did not move with the zoom")
+    if not page.evaluate("window.knPauses"):
+        errors.append("the video did not pause when the deck left its page")
+    page.close()
+    return errors
+
+
 def main(tex: Path, out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
     url = build_deck(tex).as_uri()
@@ -126,6 +147,8 @@ def main(tex: Path, out: Path) -> int:
                     errors.append("help overlay did not close")
                 errors += check_marks(page, url)
                 errors += check_notes(browser, url)
+                if page.evaluate(HAS_VIDEO):
+                    errors += check_video(browser, url)
             except Error as exc:
                 ends = []
                 errors.append(f"navigation stopped: {exc.message.splitlines()[0]}")
