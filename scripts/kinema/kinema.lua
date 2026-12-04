@@ -1,6 +1,6 @@
 #!/usr/bin/env texlua
 -- kinema: build a self-contained HTML deck from a Beamer source.
--- Usage: kinema [--engine=latex|dvilualatex] [--present | --notes] <file.tex> | --present <file.html>
+-- Usage: kinema [--engine=latex|dvilualatex] [--present | --window | --notes] <file.tex> | --present | --window <file.html>
 
 local lfs = require("lfs")
 local mime = require("mime")
@@ -9,7 +9,7 @@ local MIME = { png = "image/png", jpg = "image/jpeg", jpeg = "image/jpeg", gif =
 local MAX_LATEX_RUNS = 4
 local SVG_PREFIX = "kn-"
 local ERROR_LINES = 12
-local USAGE = "usage: kinema [--engine=latex|dvilualatex] [--present | --notes] <file.tex> | --present <file.html>"
+local USAGE = "usage: kinema [--engine=latex|dvilualatex] [--present | --window | --notes] <file.tex> | --present | --window <file.html>"
 local MAGIC_ENGINES = { lualatex = "dvilualatex", pdflatex = "latex", latex = "latex", dvilualatex = "dvilualatex" }
 local LATEXMKRC = { "latexmkrc", ".latexmkrc" }
 local PDF_ENGINES = { latex = "pdflatex", dvilualatex = "lualatex" }
@@ -259,15 +259,15 @@ local function page_markup(svg, n, srcdir, images)
   return '<div class="page">' .. svg .. "</div>"
 end
 
-local function present(html)
+local function present(html, mode)
   if not exists(html) then
     fail("no such file: " .. html)
   end
   if os.name ~= "macosx" then
-    fail("--present needs macOS; elsewhere, open the deck in Chrome and share its tab")
+    fail(mode .. " needs macOS; elsewhere, open the deck in Chrome and share its tab")
   end
-  local ok = os.execute(string.format("osascript -l JavaScript %s %s",
-    quote(script_file("kinema-present.js")), quote(html)))
+  local ok = os.execute(string.format("osascript -l JavaScript %s %s %s",
+    quote(script_file("kinema-present.js")), quote(html), mode))
   os.exit(ok and 0 or 1)
 end
 
@@ -382,8 +382,11 @@ local function main()
   local target = TARGET.html
   for _, a in ipairs(arg) do
     local e = a:match("^%-%-engine=(.+)$")
-    if a == "--present" then
-      presenting = true
+    if a == "--present" or a == "--window" then
+      if presenting and presenting ~= a then
+        fail(USAGE)
+      end
+      presenting = a
     elseif a == "--notes" then
       target = TARGET.notes
     elseif e then
@@ -401,11 +404,11 @@ local function main()
     fail(USAGE)
   end
   if presenting and not file:lower():match("%.tex$") then
-    present(file)
+    present(file, presenting)
   end
   local html = build(file, engine, target)
   if presenting then
-    present(html)
+    present(html, presenting)
   end
 end
 

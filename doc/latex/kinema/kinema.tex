@@ -493,7 +493,9 @@ the pen in the notes window. The mouse can move onto the virtual screen, where y
 cannot see it. Move it back the same way. The virtual screen goes away when the
 present window closes. If macOS cannot create it, the slides open in a window as
 before, and \cmd{kinema} prints a message. Only one present window at a time can
-have a virtual screen.
+have a virtual screen. To open the slides in a window on your screen even if the
+deck has notes, run \cmd{kinema --window} in place of \cmd{kinema --present}. It
+takes a \cmd{.tex} or an \cmd{.html} file. Press \cmd{n} in the window to open the notes.
 
 The URL takes these parameters:
 \begin{description}

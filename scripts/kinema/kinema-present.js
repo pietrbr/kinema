@@ -1,5 +1,5 @@
 // Opens a kinema deck in a borderless macOS window with the slide aspect ratio.
-// Usage: osascript -l JavaScript kinema-present.js <deck.html>
+// Usage: osascript -l JavaScript kinema-present.js <deck.html> --present|--window
 ObjC.import("Cocoa");
 ObjC.import("WebKit");
 
@@ -10,6 +10,7 @@ const VIRTUAL_REFRESH_HZ = 60;
 const VIRTUAL_WAIT_S = 10;
 const POINTS_PER_MM = 96 / 25.4;
 const KINEMA_DISPLAY_ID = 0x4b4e;
+const PRESENT_MODES = new Set(["--present", "--window"]);
 
 ObjC.registerSubclass({
   name: "KinemaWindow",
@@ -257,8 +258,8 @@ function appMenu() {
 }
 
 function run(argv) {
-  if (argv.length !== 1) {
-    throw new Error("usage: kinema --present <deck.html>");
+  if (argv.length !== 2 || !PRESENT_MODES.has(argv[1])) {
+    throw new Error("usage: kinema --present|--window <deck.html>");
   }
   const path = $(argv[0]).stringByStandardizingPath.js;
   deckPath = path;
@@ -267,13 +268,14 @@ function run(argv) {
   const app = $.NSApplication.sharedApplication;
   app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
   app.mainMenu = appMenu();
+  const wantsScreen = slide.notes && argv[1] === "--present";
   let screen = null;
   try {
-    screen = slide.notes ? virtualScreen(app, slide) : null;
+    screen = wantsScreen ? virtualScreen(app, slide) : null;
   } catch (err) {
     console.log("kinema: " + err);
   }
-  if (slide.notes && !screen) {
+  if (wantsScreen && !screen) {
     virtualDisplay = null;
     console.log("kinema: cannot create a virtual screen, so the slides open in a window");
   }

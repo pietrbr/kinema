@@ -44,7 +44,7 @@ To share the deck in a video call on macOS, open it in the present window:
 kinema --present talk.html
 ```
 
-If the deck has notes, kinema creates a virtual screen with the slide aspect ratio and puts the slides on it. The notes window opens on your screen. In the video call, share the virtual screen. Without notes, the slides open in a window with the slide aspect ratio, and you share that window.
+If the deck has notes, kinema creates a virtual screen with the slide aspect ratio and puts the slides on it. The notes window opens on your screen. In the video call, share the virtual screen. Without notes, the slides open in a window with the slide aspect ratio, and you share that window. To get that window for a deck with notes, run `kinema --window talk.html`. Press `n` in it to open the notes.
 
 You build the PDF as usual, for example with `latexmk`. On Overleaf, upload `kinema.sty` for the PDF build.
 
