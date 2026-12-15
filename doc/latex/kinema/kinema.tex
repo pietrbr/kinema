@@ -124,6 +124,16 @@ In the HTML build, \pkg{} puts each note next to its slide with the Beamer optio
 The note text is \cmd{\textbackslash Large}. To change it, use
 \cmd{\textbackslash setbeamerfont\{note page\}\{size=...\}} after \cmd{\textbackslash usepackage\{kinema\}}.
 
+To show a small ``made with kinema'' label in the bottom-right corner of the first
+page of the HTML deck, load the package with the \cmd{credit} option:
+\begin{lstlisting}
+\usepackage[credit]{kinema}
+\end{lstlisting}
+The label fades out when the deck leaves page 1 and comes back on page 1. It does
+not change the PDF. Every HTML deck, with or without the option, has a
+\cmd{generator} meta tag and the line ``Made with kinema'' and the version at the
+bottom of the help overlay.
+
 \subsection{The keys}
 
 The package defines five TikZ keys. Each key takes a name and goes on a

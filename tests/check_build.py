@@ -63,6 +63,7 @@ NOTES_DECK = r"""\documentclass{beamer}
 \begin{frame}[noframenumbering]{Backup \alert<2>{two}}Text\only<2>{.}\note{A note.}\end{frame}
 \end{document}
 """
+VERSION = re.search(r"v(\d+\.\d+\.\d+)", (ROOT / "tex/latex/kinema/kinema.sty").read_text())[1]
 LETTER = "612 x 792 pts"
 PDF_TOOLS = ("pdftotext", "pdfinfo")
 NOTES_PDF_TEXT = ("Opening", "1. Noted", "Backup", "Outside note.", "Backup two")
@@ -191,6 +192,21 @@ def main() -> int:
             result = build(tmp, os.environ["PATH"], source=no_notes, engine=engine)
             if result.returncode != 0 or pdf.exists():
                 problems.append(f"notes PDF, {engine}: a deck without notes kept a notes PDF\n{result.stderr}")
+    with tempfile.TemporaryDirectory() as name:
+        tmp = Path(name)
+        credit = NOTES_DECK.replace("[notes]", "[credit]")
+        for source, flag in ((credit, True), (NOTES_DECK, False)):
+            result = build(tmp, os.environ["PATH"], source=source)
+            if result.returncode != 0:
+                problems.append(f"credit {flag}: the build failed\n{result.stderr}")
+                continue
+            html = (tmp / "deck.html").read_text()
+            if f'<meta name="generator" content="kinema {VERSION}">' not in html:
+                problems.append(f"credit {flag}: no generator meta tag for {VERSION}")
+            if f"Made with" not in html or VERSION not in html.split('id="help"')[1]:
+                problems.append(f"credit {flag}: no version line in the help")
+            if ("data-kn-credit" in html.split("<script>")[0]) != flag:
+                problems.append(f"credit {flag}: wrong credit flag in the deck")
     print("\n".join(problems) or "ok")
     return 1 if problems else 0
 

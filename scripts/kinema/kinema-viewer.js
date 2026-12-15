@@ -30,6 +30,8 @@
   }
 
   const HAS_NOTES = Boolean(pages[0]?.querySelector("[data-kn-notes]"));
+  const HAS_CREDIT = Boolean(pages[0]?.querySelector("[data-kn-credit]"));
+  const credit = document.getElementById("kn-credit");
   const SIDE = { slide: 0, note: 1 };
   const NOTES_WINDOW = "kinema-notes";
   const NEXT_SLIDES = 3;
@@ -663,6 +665,7 @@
     current = i;
     pages[i].classList.add("current");
     document.body.dataset.page = String(i + 1);
+    credit.classList.toggle("shown", i === 0);
     tellNotes();
   }
 
@@ -1149,7 +1152,10 @@
       go(-1);
     }
   });
-  document.addEventListener("click", () => {
+  document.addEventListener("click", (ev) => {
+    if (ev.target.closest("a")) {
+      return;
+    }
     if (help.classList.contains("open")) {
       closeHelp();
       return;
@@ -1163,6 +1169,7 @@
   document.body.dataset.fullscreen = String(Boolean(document.fullscreenEnabled));
   document.body.dataset.native = String(Boolean(nativeWindow));
   document.body.dataset.notes = String(HAS_NOTES);
+  document.body.dataset.credit = String(HAS_CREDIT);
   deckMarks.setMode(nativeWindow ? MODE.laser : MODE.normal);
   setCurrent(startPage());
   window.kinema = {

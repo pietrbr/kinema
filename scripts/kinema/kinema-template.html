@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <title>kinema</title>
+    <meta name="generator" content="kinema/*VERSION*/">
     <style>
       :root {
         --kn-ink: #ff2020;
@@ -151,6 +152,37 @@
         padding: 16px 24px;
         border-spacing: 16px 4px;
       }
+      #help td[colspan] {
+        padding-top: 12px;
+        text-align: center;
+        font-size: 13px;
+      }
+      #help a {
+        color: inherit;
+      }
+      #kn-credit {
+        position: absolute;
+        right: 1.5%;
+        bottom: 2%;
+        z-index: 5;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: rgba(0, 0, 0, 0.6);
+        font: 12px sans-serif;
+        color: #fff;
+        text-decoration: none;
+        opacity: 0;
+        transition: opacity 0.4s;
+        pointer-events: none;
+      }
+      #kn-credit.shown {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      body[data-credit="false"] #kn-credit,
+      body[data-native="true"] #kn-credit {
+        display: none;
+      }
       #help kbd {
         font: 14px monospace;
         padding: 1px 6px;
@@ -164,6 +196,7 @@
       <!--PAGES-->
       <svg id="overlay"></svg>
       <svg id="marks"></svg>
+      <a id="kn-credit" href="https://github.com/pietrbr/kinema" target="_blank" rel="noopener">made with kinema</a>
     </div>
     <div id="notes">
       <div id="kn-note"></div>
@@ -212,6 +245,9 @@
         <tr class="kn-native">
           <td><kbd>Cmd</kbd>+<kbd>Q</kbd> <kbd>Cmd</kbd>+<kbd>W</kbd></td>
           <td>close the window</td>
+        </tr>
+        <tr>
+          <td colspan="2">Made with <a href="https://github.com/pietrbr/kinema" target="_blank" rel="noopener">kinema</a>/*VERSION*/</td>
         </tr>
       </table>
     </div>

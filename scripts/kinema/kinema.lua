@@ -368,6 +368,11 @@ local function build(tex, engine, target)
     entries[#entries + 1] = json_string(name) .. ":" .. json_string(uri)
   end
   local html = read(script_file("kinema-template.html"))
+  local sty_file = exists(sty .. "/kinema.sty") and sty .. "/kinema.sty" or kpse.find_file("kinema.sty", "tex")
+  local version = sty_file and read(sty_file):match("\\ProvidesPackage{kinema}%[[^%]]-v([%d.]+)")
+  for _ = 1, 2 do
+    html = replace(html, "/*VERSION*/", version and " " .. version or "")
+  end
   html = replace(html, "/*VIEWER*/", read(script_file("kinema-viewer.js")))
   html = replace(html, "<!--PAGES-->", table.concat(markup, "\n"))
   html = replace(html, "/*IMAGES*/", "{" .. table.concat(entries, ",") .. "}")

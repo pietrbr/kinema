@@ -115,6 +115,31 @@ def check_notes(browser, url: str) -> list[str]:
     return errors
 
 
+def check_credit(page, url: str) -> list[str]:
+    page.goto(url)
+    if not page.evaluate("document.body.dataset.credit === 'true'"):
+        return []
+    opacity = "getComputedStyle(document.getElementById('kn-credit')).opacity"
+    errors = []
+    try:
+        page.wait_for_function(f"{opacity} === '1'", timeout=STEP_TIMEOUT_MS)
+    except Error:
+        errors.append("the credit is not visible on page 1")
+    with page.context.expect_page() as popup:
+        page.click("#kn-credit")
+    popup.value.close()
+    if page.evaluate("window.kinema.page") != 1:
+        errors.append("a click on the credit moved the deck")
+    if page.evaluate("document.querySelectorAll('.page').length") < 2:
+        return errors
+    page.keyboard.press("ArrowRight")
+    try:
+        page.wait_for_function(f"{opacity} === '0'", timeout=STEP_TIMEOUT_MS)
+    except Error:
+        errors.append("the credit is still visible after page 1")
+    return errors
+
+
 def main(tex: Path, out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
     url = build_deck(tex).as_uri()
@@ -151,6 +176,7 @@ def main(tex: Path, out: Path) -> int:
                 page.keyboard.press("Escape")
                 if page.is_visible("#help"):
                     errors.append("help overlay did not close")
+                errors += check_credit(page, url)
                 errors += check_marks(page, url)
                 errors += check_notes(browser, url)
             except Error as exc:
