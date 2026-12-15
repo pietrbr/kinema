@@ -16,6 +16,7 @@ LABEL_VISIBLE = (
     "[...document.querySelectorAll('.page')[4].querySelectorAll('[data-kn-morph] use')]"
     ".some((u) => getComputedStyle(u).visibility !== 'hidden')"
 )
+OLD_SHAPE_SHOWN = "[...document.querySelectorAll('#overlay path')].some((p) => getComputedStyle(p).fill === 'rgb(0, 0, 255)')"
 
 
 def ring(paths) -> str | None:
@@ -44,6 +45,10 @@ def check(page, url: str) -> list[str]:
     page.keyboard.press("ArrowRight")
     if not page.evaluate(LABEL_VISIBLE):
         problems.append("label: the unchanged label is hidden during the morph")
+    page.goto(f"{url}?page=7&freeze={MID}")
+    page.keyboard.press("ArrowRight")
+    if page.evaluate(OLD_SHAPE_SHOWN):
+        problems.append("steady move: a copy of the old shape stays drawn during the morph")
     return problems
 
 

@@ -767,13 +767,20 @@
     }
     const covers = staged ? [backdrop(a), backdrop(b)] : [];
     show(a, 1);
+    const animated = new Set(hidden);
     const ghost = (src) => {
       const style = getComputedStyle(src);
       const wrap = overlay.appendChild(document.createElementNS(SVG_NS, "g"));
       for (const p of GHOST_PAINT) {
         wrap.setAttribute(p, style.getPropertyValue(p));
       }
-      wrap.appendChild(src.cloneNode(true));
+      const copy = wrap.appendChild(src.cloneNode(true));
+      const parts = [...copy.querySelectorAll("*")];
+      [...src.querySelectorAll("*")].forEach((el, k) => {
+        if (animated.has(el)) {
+          parts[k].remove();
+        }
+      });
       return wrap;
     };
     const pinned = (src) => {

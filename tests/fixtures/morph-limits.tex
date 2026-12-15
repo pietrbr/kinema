@@ -36,4 +36,21 @@
 	\end{tikzpicture}
 \end{frame}
 
+\newcommand\steadymove[1]{%
+	\begin{tikzpicture}
+		\useasboundingbox (-2,-2) rectangle (6,2);
+		\begin{scope}[move=group]
+			\begin{scope}[morph=shape]#1\end{scope}
+			\node at (0,-1.7) {label};
+		\end{scope}
+	\end{tikzpicture}}
+
+\begin{frame}{Morph in a steady move}
+	\steadymove{\fill[blue] (0,0) circle (1.2);}
+\end{frame}
+
+\begin{frame}{Morph in a steady move, next frame}
+	\steadymove{\fill[red] (0,1.2) -- (1.2,0) -- (0,-1.2) -- (-1.2,0) -- cycle;}
+\end{frame}
+
 \end{document}
