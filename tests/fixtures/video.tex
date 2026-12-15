@@ -23,12 +23,51 @@
 		\end{scope}
 	\end{tikzpicture}}
 
+\begin{frame}{Video that fades in}
+	\begin{tikzpicture}
+		\useasboundingbox (0,0) rectangle (10,6);
+		\only<2>{\begin{scope}[fade=late]
+			\begin{scope}[video={data:video/mp4;base64,}]\fill[blue] (2,2) rectangle (6,4);\end{scope}
+		\end{scope}}
+	\end{tikzpicture}
+\end{frame}
+
 \begin{frame}{Video in a move}
 	\movedvideo{(1,1) rectangle (4,3)}
 \end{frame}
 
 \begin{frame}{Video moved}
 	\movedvideo{(5,2) rectangle (8,4)}
+\end{frame}
+
+\begin{frame}{Playing video, then a fade}
+	\begin{tikzpicture}
+		\useasboundingbox (0,0) rectangle (10,6);
+		\begin{scope}[video={data:video/mp4;base64,}]\fill[blue] (1,1) rectangle (5,4);\end{scope}
+		\only<2>{\begin{scope}[fade=dot]\fill (8,2) circle (0.5);\end{scope}}
+	\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Uncovered video}
+	\uncover<2>{\tikz{\begin{scope}[video={data:video/mp4;base64,}]\fill[blue] (0,0) rectangle (4,3);\end{scope}}}
+\end{frame}
+
+\begin{frame}{Fade transition into a video}
+	\kntransition{fade}
+	\begin{tikzpicture}
+		\begin{scope}[fade=intro]
+			\begin{scope}[video={data:video/mp4;base64,}]\fill[blue] (0,0) rectangle (4,3);\end{scope}
+		\end{scope}
+	\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Video covered on overlay 2}
+	\uncover<1>{\tikz{\begin{scope}[video={data:video/mp4;base64,}]\fill[blue] (0,0) rectangle (4,3);\end{scope}}}
+	\only<2>{Covered.}
+\end{frame}
+
+\begin{frame}{Half transparent video}
+	\tikz{\begin{scope}[opacity=0.5, video={data:video/mp4;base64,}]\fill[blue] (0,0) rectangle (4,3);\end{scope}}
 \end{frame}
 
 \end{document}

@@ -20,8 +20,11 @@ HIDDEN_IN_OVERLAY = (
     ".filter((e) => getComputedStyle(e).visibility === 'hidden').length"
 )
 HAS_VIDEO = "document.querySelector('[data-kn-video]') !== null"
-VIDEO_RECT = "Object.values(document.querySelector('.page.current foreignObject').getBoundingClientRect().toJSON())"
-VIDEO_UPRIGHT = "(m => m.a * m.d - m.b * m.c > 0)(document.querySelector('.page.current foreignObject').getScreenCTM())"
+VIDEO_ON_POSTER = (
+    "(([a, b]) => ['left', 'top', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1))"
+    "(['.kn-video', '[data-kn-video]'].map((s) => document.querySelector(`.page.current ${s}`).getBoundingClientRect()))"
+)
+VIDEO_HIDDEN = "getComputedStyle(document.querySelector('.page.current .kn-video')).visibility === 'hidden'"
 FAKE_MEDIA = """(() => {
   const media = HTMLMediaElement.prototype;
   window.knPauses = 0;
@@ -32,6 +35,7 @@ FAKE_MEDIA = """(() => {
 })();"""
 CURRENT_VIDEO = "document.querySelector('.page.current video')"
 DRAWN_POSTER_SHOWN = f"(v => [getComputedStyle(v).opacity, getComputedStyle(v).backgroundColor, v.poster !== ''])({CURRENT_VIDEO})"
+VIDEO_SHOWN = "[...document.querySelectorAll('.kn-video')].some((b) => getComputedStyle(b).visibility !== 'hidden')"
 VIDEO_IN_OVERLAY = "document.querySelector('#overlay video') !== null"
 
 
@@ -164,12 +168,11 @@ def check_video(browser, url: str) -> list[str]:
     page = browser.new_page(viewport=VIEWPORT)
     page.add_init_script(FAKE_MEDIA)
     page.goto(f"{url}?freeze={MID}")
-    if not page.evaluate(VIDEO_UPRIGHT):
-        errors.append("the video player is upside down")
-    before = page.evaluate(VIDEO_RECT)
+    if not page.evaluate(VIDEO_ON_POSTER):
+        errors.append("the video player does not cover its poster")
     page.keyboard.press("ArrowRight")
-    if page.evaluate(VIDEO_RECT) == before:
-        errors.append("the video player did not move with the zoom")
+    if not page.evaluate(VIDEO_HIDDEN):
+        errors.append("the video player shows during the zoom")
     if not page.evaluate("window.knPauses"):
         errors.append("the video did not pause when the deck left its page")
     page.close()
@@ -193,6 +196,38 @@ def check_video(browser, url: str) -> list[str]:
     page.wait_for_function("!window.kinema.busy", timeout=STEP_TIMEOUT_MS)
     if page.evaluate(f"[{CURRENT_VIDEO}.paused, {CURRENT_VIDEO}.currentTime]") != [False, 0.5]:
         errors.append("the video did not keep playing on the next overlay of its frame")
+    if not page.evaluate(VIDEO_ON_POSTER):
+        errors.append("after the zoom, the video player does not cover its poster")
+    page.goto(f"{url}?page=7&freeze={MID}")
+    page.keyboard.press("v")
+    page.keyboard.press("ArrowRight")
+    if not page.evaluate(f"{CURRENT_VIDEO}.paused"):
+        errors.append("the video plays on while its player is hidden during a fade")
+    page.goto(f"{url}?page=9")
+    if page.evaluate(VIDEO_SHOWN):
+        errors.append("the player of a covered video shows")
+    page.goto(f"{url}?page=10")
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("!window.kinema.busy", timeout=STEP_TIMEOUT_MS)
+    if not page.evaluate(VIDEO_SHOWN):
+        errors.append("a video in a fade scope stays hidden after a transition")
+    page.goto(f"{url}?page=12")
+    page.keyboard.press("v")
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("!window.kinema.busy", timeout=STEP_TIMEOUT_MS)
+    if not page.evaluate("[...document.querySelectorAll('.page.current video')].every((v) => v.paused)"):
+        errors.append("a covered video plays on the next overlay")
+    page.goto(f"{url}?page=1")
+    page.locator(".page.current .kn-video:not([data-off]) video").click()
+    page.evaluate("document.querySelector('.page.current .kn-video:not([data-off]) video').requestFullscreen()")
+    page.keyboard.press("Space")
+    page.wait_for_function("!window.kinema.busy", timeout=STEP_TIMEOUT_MS)
+    if page.evaluate("window.kinema.page") != 1:
+        errors.append("a deck key in a fullscreen video changed the page")
+    page.evaluate("document.exitFullscreen()")
+    page.goto(f"{url}?page=14")
+    if page.evaluate("getComputedStyle(document.querySelector('.page.current .kn-video')).opacity") != "0.5":
+        errors.append("the player of a half transparent scope is not half transparent")
     page.close()
     return errors
 
@@ -220,6 +255,8 @@ def main(tex: Path, out: Path) -> int:
                 page.goto(f"{url}?page={start}&freeze={MID}")
                 page.keyboard.press("ArrowRight")
                 page.screenshot(path=out / f"{name}-{start:02d}to{start + 1:02d}.png")
+                if page.evaluate(VIDEO_SHOWN):
+                    errors.append(f"a video player shows during transition {start}->{start + 1}")
                 if page.evaluate(VIDEO_IN_OVERLAY):
                     errors.append(f"a copy of the video player in transition {start}->{start + 1}")
                 if page.evaluate(HIDDEN_IN_OVERLAY):

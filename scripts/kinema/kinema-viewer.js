@@ -350,27 +350,59 @@
     }
   });
 
-  // The player sits inside the scope, so zooms and fades reach it. Its box is laid out at
-  // screen size and scaled back, so the controls keep their normal size.
-  const XHTML_NS = "http://www.w3.org/1999/xhtml";
+  // The player is an HTML box over its poster, not a foreignObject, because WebKit draws a
+  // playing video in a foreignObject at the wrong place. It hides during transitions.
   const VIDEO_TYPES = { mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", ogv: "video/ogg" };
   const MAX_RATE = 16;
   const CLEAR_POSTER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   const FAST = /^fast=(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/;
+  function setVideosShown(page, shown) {
+    for (const box of page.querySelectorAll(".kn-video")) {
+      box.style.visibility = shown && !box.hasAttribute("data-off") ? "" : "hidden";
+    }
+  }
+  function opacityOf(g) {
+    const style = getComputedStyle(g);
+    if (style.visibility === "hidden") {
+      return 0;
+    }
+    let alpha = Number(style.fillOpacity);
+    for (let e = g; e && e.tagName !== "svg"; e = e.parentElement) {
+      alpha *= Number(getComputedStyle(e).opacity);
+    }
+    return alpha;
+  }
   function mountVideos(page) {
+    const pr = page.getBoundingClientRect();
+    const pct = (v, total) => `${(100 * v) / total}%`;
     for (const g of page.querySelectorAll("[data-kn-video]")) {
+      const r = g.getBoundingClientRect();
+      const empty = r.width === 0 || r.height === 0;
+      if (empty && !g.knBox) {
+        continue;
+      }
+      if (!g.knBox) {
+        g.knBox = document.createElement("div");
+        g.knBox.className = "kn-video";
+        g.knBox.style.cssText = "position:absolute;visibility:hidden";
+      }
+      const alpha = opacityOf(g);
+      g.knBox.toggleAttribute("data-off", empty || alpha === 0);
+      g.knBox.style.opacity = String(alpha);
+      if (empty) {
+        continue;
+      }
+      Object.assign(g.knBox.style, {
+        left: pct(r.left - pr.left, pr.width),
+        top: pct(r.top - pr.top, pr.height),
+        width: pct(r.width, pr.width),
+        height: pct(r.height, pr.height),
+      });
       if (g.knVideo) {
         continue;
       }
-      const b = g.getBBox();
-      if (b.width === 0 || b.height === 0) {
-        continue;
-      }
-      const fo = document.createElementNS(SVG_NS, "foreignObject");
-      for (const [k, v] of Object.entries({ x: b.x, y: b.y, width: b.width, height: b.height })) {
-        fo.setAttribute(k, String(v));
-      }
-      const video = document.createElementNS(XHTML_NS, "video");
+      const box = g.knBox;
+      const video = document.createElement("video");
       video.controls = true;
       video.preload = "auto";
       video.playsInline = true;
@@ -381,11 +413,6 @@
         video.style.background = "transparent";
         video.addEventListener("play", () => (video.style.background = "#000"), { once: true });
       }
-      const k = g.getScreenCTM()?.a || 3;
-      const box = document.createElementNS(XHTML_NS, "div");
-      box.style.cssText =
-        `position:relative;width:${b.width * k}px;height:${b.height * k}px;` +
-        `transform:scale(${1 / k});transform-origin:0 0`;
       box.appendChild(video);
       const fast = [];
       for (const item of g.dataset.knVideo.split("|").map((x) => x.trim())) {
@@ -398,7 +425,7 @@
           }
           continue;
         }
-        const source = document.createElementNS(XHTML_NS, "source");
+        const source = document.createElement("source");
         source.src = item;
         const type = VIDEO_TYPES[item.split(/[?#]/)[0].split(".").pop().toLowerCase()];
         if (type) {
@@ -407,7 +434,7 @@
         video.appendChild(source);
       }
       if (fast.length) {
-        const badge = box.appendChild(document.createElementNS(XHTML_NS, "div"));
+        const badge = box.appendChild(document.createElement("div"));
         badge.style.cssText =
           "position:absolute;top:10px;right:10px;padding:3px 8px;border-radius:4px;" +
           "background:rgba(19,33,47,.78);color:#fff;font:600 14px/1.2 sans-serif;" +
@@ -427,14 +454,7 @@
       }
       video.addEventListener("click", (ev) => ev.stopPropagation());
       video.addEventListener("keydown", (ev) => ev.preventDefault());
-      fo.appendChild(box);
-      // pgf flips the y axis inside a picture, and the player inherits the flip: turn it
-      // back around its own box
-      const m = g.getCTM();
-      if (m && m.a * m.d - m.b * m.c < 0) {
-        fo.setAttribute("transform", `matrix(1 0 0 -1 0 ${2 * b.y + b.height})`);
-      }
-      g.appendChild(fo);
+      page.appendChild(box);
       g.knVideo = video;
     }
   }
@@ -451,7 +471,7 @@
   function resumeVideos(page) {
     for (const g of page.querySelectorAll("[data-kn-video]")) {
       const state = carried.get(g.dataset.knVideo);
-      if (!state || !g.knVideo) {
+      if (!state || !g.knVideo || g.knBox.hasAttribute("data-off")) {
         continue;
       }
       g.knVideo.currentTime = state.time;
@@ -468,7 +488,7 @@
   }
   function toggleVideo() {
     finish();
-    const video = pages[current].querySelector("video");
+    const video = pages[current].querySelector(".kn-video:not([data-off]) video");
     if (video) {
       video.paused ? video.play().catch(warnPlay) : video.pause();
     }
@@ -795,7 +815,6 @@
     current = i;
     pages[i].classList.add("current");
     mountVideos(pages[i]);
-    resumeVideos(pages[i]);
     document.body.dataset.page = String(i + 1);
     credit.classList.toggle("shown", i === 0);
     tellNotes();
@@ -911,9 +930,6 @@
       }
       const copy = wrap.appendChild(src.cloneNode(true));
       const parts = [...copy.querySelectorAll("*")];
-      for (const fo of copy.querySelectorAll("[data-kn-video] > foreignObject")) {
-        fo.remove();
-      }
       [...src.querySelectorAll("*")].forEach((el, k) => {
         if (animated.has(el)) {
           parts[k].remove();
@@ -1172,6 +1188,7 @@
       carryVideos(a);
     }
     pauseVideos(a);
+    setVideosShown(a, false);
     const direction = delta > 0 ? DIRECTION.forward : DIRECTION.backward;
     const main =
       zoomStep(a, b) ?? morphStep(a, b) ?? frameStep(a, b, direction);
@@ -1179,7 +1196,16 @@
       setCurrent(i);
     }
     const enter = direction === DIRECTION.forward ? enterStep(a, b) : null;
-    run([main, enter].filter(Boolean));
+    const reveal = {
+      duration: 1,
+      render() {},
+      cleanup() {
+        mountVideos(b);
+        setVideosShown(b, true);
+        resumeVideos(b);
+      },
+    };
+    run([main, enter, reveal].filter(Boolean));
   }
 
   let skipClick = false;
@@ -1259,7 +1285,7 @@
   }
 
   document.addEventListener("keydown", (ev) => {
-    if (ev.metaKey || ev.ctrlKey || ev.altKey) {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey || document.fullscreenElement?.tagName === "VIDEO") {
       return;
     }
     if (ev.repeat && ["?", "p", "l", "f", "n", "v"].includes(ev.key)) {
@@ -1313,6 +1339,7 @@
   document.body.dataset.credit = String(HAS_CREDIT);
   deckMarks.setMode(nativeWindow ? MODE.laser : MODE.normal);
   setCurrent(startPage());
+  setVideosShown(pages[current], true);
   window.kinema = {
     go,
     get page() {
