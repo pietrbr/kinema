@@ -357,16 +357,20 @@
   const CLEAR_POSTER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   const FAST = /^fast=(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/;
   function setVideosShown(page, shown) {
-    for (const box of page.querySelectorAll(".kn-video")) {
-      box.style.visibility = shown && !box.hasAttribute("data-off") ? "" : "hidden";
+    for (const g of page.querySelectorAll("[data-kn-video]")) {
+      if (!g.knBox) {
+        continue;
+      }
+      const on = shown && !g.knBox.hasAttribute("data-off");
+      g.knBox.style.visibility = on ? "" : "hidden";
+      g.style.visibility = on && g.knPlayed ? "hidden" : "";
     }
   }
   function opacityOf(g) {
-    const style = getComputedStyle(g);
-    if (style.visibility === "hidden") {
+    if (getComputedStyle(g.parentElement).visibility === "hidden") {
       return 0;
     }
-    let alpha = Number(style.fillOpacity);
+    let alpha = Number(getComputedStyle(g).fillOpacity);
     for (let e = g; e && e.tagName !== "svg"; e = e.parentElement) {
       alpha *= Number(getComputedStyle(e).opacity);
     }
@@ -404,15 +408,25 @@
       const box = g.knBox;
       const video = document.createElement("video");
       video.controls = true;
-      video.preload = "auto";
+      video.preload = "metadata";
       video.playsInline = true;
       const poster = g.querySelector("image");
       video.poster = poster ? poster.getAttribute("href") : CLEAR_POSTER;
       video.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;background:#000";
       if (!poster) {
         video.style.background = "transparent";
-        video.addEventListener("play", () => (video.style.background = "#000"), { once: true });
       }
+      video.addEventListener(
+        "play",
+        () => {
+          video.style.background = "#000";
+          g.knPlayed = true;
+          if (g.knBox.style.visibility !== "hidden") {
+            g.style.visibility = "hidden";
+          }
+        },
+        { once: true },
+      );
       box.appendChild(video);
       const fast = [];
       for (const item of g.dataset.knVideo.split("|").map((x) => x.trim())) {
@@ -461,10 +475,13 @@
   const warnPlay = (err) => console.warn(`kinema: the video did not play: ${err.message}`);
   let carried = new Map();
   function carryVideos(page) {
-    carried = new Map();
     for (const g of page.querySelectorAll("[data-kn-video]")) {
-      if (g.knVideo) {
-        carried.set(g.dataset.knVideo, { time: g.knVideo.currentTime, playing: !g.knVideo.paused });
+      if (g.knVideo && !g.knBox.hasAttribute("data-off")) {
+        carried.set(g.dataset.knVideo, {
+          time: g.knVideo.currentTime,
+          playing: !g.knVideo.paused,
+          played: Boolean(g.knPlayed),
+        });
       }
     }
   }
@@ -474,12 +491,16 @@
       if (!state || !g.knVideo || g.knBox.hasAttribute("data-off")) {
         continue;
       }
+      carried.delete(g.dataset.knVideo);
       g.knVideo.currentTime = state.time;
+      if (state.played) {
+        g.knPlayed = true;
+        g.style.visibility = "hidden";
+      }
       if (state.playing) {
         g.knVideo.play().catch(warnPlay);
       }
     }
-    carried = new Map();
   }
   function pauseVideos(page) {
     for (const video of page.querySelectorAll("video")) {
@@ -1186,6 +1207,8 @@
     const b = pages[i];
     if (sameFrame(a, b)) {
       carryVideos(a);
+    } else {
+      carried = new Map();
     }
     pauseVideos(a);
     setVideosShown(a, false);

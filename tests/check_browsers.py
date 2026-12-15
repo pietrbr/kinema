@@ -228,6 +228,24 @@ def check_video(browser, url: str) -> list[str]:
     page.goto(f"{url}?page=14")
     if page.evaluate("getComputedStyle(document.querySelector('.page.current .kn-video')).opacity") != "0.5":
         errors.append("the player of a half transparent scope is not half transparent")
+    page.keyboard.press("v")
+    if page.evaluate("getComputedStyle(document.querySelector('.page.current [data-kn-video]')).visibility") != "hidden":
+        errors.append("the poster shows through a playing half transparent video")
+    page.goto(f"{url}?page=15")
+    page.keyboard.press("v")
+    page.evaluate(f"{CURRENT_VIDEO}.currentTime = 0.5")
+    for _ in range(2):
+        page.keyboard.press("ArrowRight")
+        page.wait_for_function("!window.kinema.busy", timeout=STEP_TIMEOUT_MS)
+    if page.evaluate(f"[{CURRENT_VIDEO}.paused, {CURRENT_VIDEO}.currentTime]") != [False, 0.5]:
+        errors.append("the video did not go on after an overlay where it is covered")
+    page.goto(url)
+    if page.evaluate(f"{CURRENT_VIDEO}.preload") != "metadata":
+        errors.append("the player buffers the whole video before it plays")
+    for time, rate in ((0.5, 2), (1.5, 1)):
+        page.evaluate(f"(v => {{ v.currentTime = {time}; v.dispatchEvent(new Event('timeupdate')); }})({CURRENT_VIDEO})")
+        if page.evaluate(f"{CURRENT_VIDEO}.playbackRate") != rate:
+            errors.append(f"fast=0-1x2: at {time} s the speed is not {rate}")
     page.close()
     return errors
 
