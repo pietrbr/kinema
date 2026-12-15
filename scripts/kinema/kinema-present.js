@@ -11,6 +11,7 @@ const VIRTUAL_WAIT_S = 10;
 const POINTS_PER_MM = 96 / 25.4;
 const KINEMA_DISPLAY_ID = 0x4b4e;
 const PRESENT_MODES = new Set(["--present", "--window"]);
+const WK_MEDIA_TYPE_NONE = 0;
 
 ObjC.registerSubclass({
   name: "KinemaWindow",
@@ -106,6 +107,8 @@ function onMessage(_controller, message) {
     evalIn(deckView, `window.kinema.go(${Number(body.delta)})`);
   } else if (body?.kinema === "mark") {
     evalIn(deckView, `window.kinema.mark(${JSON.stringify(body)})`);
+  } else if (body?.kinema === "video") {
+    evalIn(deckView, "window.kinema.video()");
   }
 }
 
@@ -139,6 +142,7 @@ ObjC.registerSubclass({
 
 function deckWebView(query) {
   const config = $.WKWebViewConfiguration.alloc.init;
+  config.mediaTypesRequiringUserActionForPlayback = WK_MEDIA_TYPE_NONE;
   config.userContentController.addScriptMessageHandlerName(
     $.KinemaMessages.alloc.init,
     "kinema",

@@ -244,10 +244,12 @@ order and plays the first one it can open, so a second path can serve a copy of
 the deck in another folder. The player covers the bounding box of the scope, and
 the video keeps its aspect ratio inside it.
 
-The player mounts when its page becomes the current page, and the video pauses
-when the deck leaves the page. Press \cmd{v} or use the player controls to play
-and pause. A click on the player does not change the page, and the deck keys
-still work while the player has the focus.
+The player mounts when its page becomes the current page. On the next overlay of
+the same frame, the video goes on from the same time. The video pauses when the
+deck moves to another frame. Press \cmd{v} in the deck or in the notes window, or
+use the player controls, to play and pause. A click on the player does not change
+the page, and the deck keys still work while the player has the focus. While the
+pen or the laser is on, the player ignores the mouse, so you can draw over it.
 
 An item \cmd{fast=A-BxR} in the list plays the seconds from \cmd{A} to \cmd{B} at
 \cmd{R} times the normal speed, for example to skip over a wait. A badge on the

@@ -237,6 +237,10 @@
         toDeck({ kinema: "mark", action: "clear" });
         return;
       }
+      if (ev.key === "v" && !ev.repeat) {
+        toDeck({ kinema: "video" });
+        return;
+      }
       const delta = ["ArrowRight", "PageDown", " "].includes(ev.key)
         ? 1
         : ["ArrowLeft", "PageUp"].includes(ev.key)
@@ -341,6 +345,8 @@
       go(ev.data.delta);
     } else if (ev.source === notesWindow && ev.data?.kinema === "mark") {
       remoteMark(ev.data);
+    } else if (ev.source === notesWindow && ev.data?.kinema === "video") {
+      toggleVideo();
     }
   });
 
@@ -349,6 +355,7 @@
   const XHTML_NS = "http://www.w3.org/1999/xhtml";
   const VIDEO_TYPES = { mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", ogv: "video/ogg" };
   const MAX_RATE = 16;
+  const CLEAR_POSTER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   const FAST = /^fast=(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/;
   function mountVideos(page) {
     for (const g of page.querySelectorAll("[data-kn-video]")) {
@@ -368,10 +375,12 @@
       video.preload = "auto";
       video.playsInline = true;
       const poster = g.querySelector("image");
-      if (poster) {
-        video.poster = poster.getAttribute("href");
-      }
+      video.poster = poster ? poster.getAttribute("href") : CLEAR_POSTER;
       video.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;background:#000";
+      if (!poster) {
+        video.style.background = "transparent";
+        video.addEventListener("play", () => (video.style.background = "#000"), { once: true });
+      }
       const k = g.getScreenCTM()?.a || 3;
       const box = document.createElementNS(XHTML_NS, "div");
       box.style.cssText =
@@ -417,7 +426,6 @@
         }
       }
       video.addEventListener("click", (ev) => ev.stopPropagation());
-      video.addEventListener("pointerdown", (ev) => ev.stopPropagation());
       video.addEventListener("keydown", (ev) => ev.preventDefault());
       fo.appendChild(box);
       // pgf flips the y axis inside a picture, and the player inherits the flip: turn it
@@ -430,6 +438,29 @@
       g.knVideo = video;
     }
   }
+  const warnPlay = (err) => console.warn(`kinema: the video did not play: ${err.message}`);
+  let carried = new Map();
+  function carryVideos(page) {
+    carried = new Map();
+    for (const g of page.querySelectorAll("[data-kn-video]")) {
+      if (g.knVideo) {
+        carried.set(g.dataset.knVideo, { time: g.knVideo.currentTime, playing: !g.knVideo.paused });
+      }
+    }
+  }
+  function resumeVideos(page) {
+    for (const g of page.querySelectorAll("[data-kn-video]")) {
+      const state = carried.get(g.dataset.knVideo);
+      if (!state || !g.knVideo) {
+        continue;
+      }
+      g.knVideo.currentTime = state.time;
+      if (state.playing) {
+        g.knVideo.play().catch(warnPlay);
+      }
+    }
+    carried = new Map();
+  }
   function pauseVideos(page) {
     for (const video of page.querySelectorAll("video")) {
       video.pause();
@@ -439,7 +470,7 @@
     finish();
     const video = pages[current].querySelector("video");
     if (video) {
-      video.paused ? video.play().catch(() => {}) : video.pause();
+      video.paused ? video.play().catch(warnPlay) : video.pause();
     }
   }
 
@@ -764,6 +795,7 @@
     current = i;
     pages[i].classList.add("current");
     mountVideos(pages[i]);
+    resumeVideos(pages[i]);
     document.body.dataset.page = String(i + 1);
     credit.classList.toggle("shown", i === 0);
     tellNotes();
@@ -879,6 +911,9 @@
       }
       const copy = wrap.appendChild(src.cloneNode(true));
       const parts = [...copy.querySelectorAll("*")];
+      for (const fo of copy.querySelectorAll("[data-kn-video] > foreignObject")) {
+        fo.remove();
+      }
       [...src.querySelectorAll("*")].forEach((el, k) => {
         if (animated.has(el)) {
           parts[k].remove();
@@ -1132,8 +1167,11 @@
     deckMarks.clear();
     tellMarks({ clear: true });
     const a = pages[current];
-    pauseVideos(a);
     const b = pages[i];
+    if (sameFrame(a, b)) {
+      carryVideos(a);
+    }
+    pauseVideos(a);
     const direction = delta > 0 ? DIRECTION.forward : DIRECTION.backward;
     const main =
       zoomStep(a, b) ?? morphStep(a, b) ?? frameStep(a, b, direction);
@@ -1290,6 +1328,7 @@
       return deckMarks.count;
     },
     mark: remoteMark,
+    video: toggleVideo,
     tellMarks,
   };
 })();

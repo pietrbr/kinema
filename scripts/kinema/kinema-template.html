@@ -82,6 +82,9 @@
         cursor: crosshair;
         touch-action: none;
       }
+      body:is([data-mode="laser"], [data-mode="pen"]) video {
+        pointer-events: none;
+      }
       body[data-fullscreen="false"] .kn-fullscreen,
       body[data-native="false"] .kn-native,
       body[data-notes="false"] .kn-notes {

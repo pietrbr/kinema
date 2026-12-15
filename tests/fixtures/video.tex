@@ -1,6 +1,6 @@
 % A video poster inside a zoomed picture; tests/check_browsers.py must pass on the build.
 \documentclass{beamer}
-\usepackage{kinema}
+\usepackage[notes]{kinema}
 \setbeamertemplate{navigation symbols}{}
 
 \begin{document}
@@ -12,6 +12,23 @@
 		\only<2>{\begin{scope}[zoom=area]\draw (0,0) rectangle (10,6);\end{scope}}
 		\begin{scope}[video={data:video/mp4;base64,|fast=0-1x2}]\fill[blue] (2,2) rectangle (4,3.2);\end{scope}
 	\end{tikzpicture}
+	\note{Video note.}
+\end{frame}
+
+\newcommand\movedvideo[1]{%
+	\begin{tikzpicture}
+		\useasboundingbox (0,0) rectangle (10,6);
+		\begin{scope}[move=clip]
+			\begin{scope}[video={data:video/mp4;base64,}]\fill[blue] #1;\end{scope}
+		\end{scope}
+	\end{tikzpicture}}
+
+\begin{frame}{Video in a move}
+	\movedvideo{(1,1) rectangle (4,3)}
+\end{frame}
+
+\begin{frame}{Video moved}
+	\movedvideo{(5,2) rectangle (8,4)}
 \end{frame}
 
 \end{document}

@@ -22,7 +22,17 @@ HIDDEN_IN_OVERLAY = (
 HAS_VIDEO = "document.querySelector('[data-kn-video]') !== null"
 VIDEO_RECT = "Object.values(document.querySelector('.page.current foreignObject').getBoundingClientRect().toJSON())"
 VIDEO_UPRIGHT = "(m => m.a * m.d - m.b * m.c > 0)(document.querySelector('.page.current foreignObject').getScreenCTM())"
-COUNT_PAUSES = "HTMLMediaElement.prototype.pause = function () { window.knPauses = (window.knPauses || 0) + 1; };"
+FAKE_MEDIA = """(() => {
+  const media = HTMLMediaElement.prototype;
+  window.knPauses = 0;
+  Object.defineProperty(media, "paused", { get() { return !this.knPlaying; } });
+  Object.defineProperty(media, "currentTime", { get() { return this.knTime || 0; }, set(t) { this.knTime = t; } });
+  media.play = function () { this.knPlaying = true; this.dispatchEvent(new Event("play")); return Promise.resolve(); };
+  media.pause = function () { window.knPauses++; this.knPlaying = false; };
+})();"""
+CURRENT_VIDEO = "document.querySelector('.page.current video')"
+DRAWN_POSTER_SHOWN = f"(v => [getComputedStyle(v).opacity, getComputedStyle(v).backgroundColor, v.poster !== ''])({CURRENT_VIDEO})"
+VIDEO_IN_OVERLAY = "document.querySelector('#overlay video') !== null"
 
 
 def launchers(p):
@@ -96,6 +106,7 @@ def check_notes(browser, url: str) -> list[str]:
     context = browser.new_context(viewport=VIEWPORT)
     context.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     context.on("weberror", lambda e: errors.append(str(e.error)))
+    context.add_init_script(FAKE_MEDIA)
     try:
         main = context.new_page()
         main.goto(url)
@@ -105,6 +116,10 @@ def check_notes(browser, url: str) -> list[str]:
             main.keyboard.press("n")
         notes = popup.value
         notes.wait_for_selector("#kn-note svg")
+        if main.evaluate(HAS_VIDEO):
+            notes.keyboard.press("v")
+            main.wait_for_function(f"!{CURRENT_VIDEO}.paused", timeout=STEP_TIMEOUT_MS)
+            notes.keyboard.press("v")
         notes.keyboard.press("ArrowRight")
         main.wait_for_function("window.kinema.page === 2", timeout=STEP_TIMEOUT_MS)
         notes.wait_for_function(
@@ -147,7 +162,7 @@ def check_credit(page, url: str) -> list[str]:
 def check_video(browser, url: str) -> list[str]:
     errors = []
     page = browser.new_page(viewport=VIEWPORT)
-    page.add_init_script(COUNT_PAUSES)
+    page.add_init_script(FAKE_MEDIA)
     page.goto(f"{url}?freeze={MID}")
     if not page.evaluate(VIDEO_UPRIGHT):
         errors.append("the video player is upside down")
@@ -157,6 +172,27 @@ def check_video(browser, url: str) -> list[str]:
         errors.append("the video player did not move with the zoom")
     if not page.evaluate("window.knPauses"):
         errors.append("the video did not pause when the deck left its page")
+    page.close()
+    page = browser.new_page(viewport=VIEWPORT)
+    page.add_init_script(FAKE_MEDIA)
+    page.goto(url)
+    if page.evaluate(DRAWN_POSTER_SHOWN) != ["1", "rgba(0, 0, 0, 0)", True]:
+        errors.append("the player hides a drawn poster or its own controls before the video plays")
+    box = page.locator(".page.current video").bounding_box()
+    page.keyboard.press("p")
+    page.mouse.move(box["x"] + box["width"] / 3, box["y"] + box["height"] / 3)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.up()
+    if page.evaluate("window.kinema.marks") != 1:
+        errors.append("a pen stroke over the video left no mark")
+    page.keyboard.press("Escape")
+    page.keyboard.press("v")
+    page.evaluate(f"{CURRENT_VIDEO}.currentTime = 0.5")
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("!window.kinema.busy", timeout=STEP_TIMEOUT_MS)
+    if page.evaluate(f"[{CURRENT_VIDEO}.paused, {CURRENT_VIDEO}.currentTime]") != [False, 0.5]:
+        errors.append("the video did not keep playing on the next overlay of its frame")
     page.close()
     return errors
 
@@ -184,6 +220,8 @@ def main(tex: Path, out: Path) -> int:
                 page.goto(f"{url}?page={start}&freeze={MID}")
                 page.keyboard.press("ArrowRight")
                 page.screenshot(path=out / f"{name}-{start:02d}to{start + 1:02d}.png")
+                if page.evaluate(VIDEO_IN_OVERLAY):
+                    errors.append(f"a copy of the video player in transition {start}->{start + 1}")
                 if page.evaluate(HIDDEN_IN_OVERLAY):
                     errors.append(f"hidden overlay element in transition {start}->{start + 1}")
                 drawn |= page.evaluate(DRAWING)
