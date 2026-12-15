@@ -19,7 +19,8 @@ local NOTES_DOC = [[\documentclass[11pt]{article}
 \usepackage{amsmath,amssymb,xcolor,beamerarticle}
 \setlength\parindent{0pt}
 \setlength\parskip{0.6em}
-\newcommand\knframe[2]{\section*{\if\relax\detokenize{#2}\relax Slide #1\else #1.\ #2\fi}}
+\newcommand\knsection[1]{\section*{#1}}
+\newcommand\knframe[2]{\subsection*{\if\relax\detokenize{#2}\relax Slide #1\else #1.\ #2\fi}}
 \newcommand\knnote[2]{#1\par\if\relax\detokenize{#2}\relax\else\begin{enumerate}#2\end{enumerate}\fi}
 \begin{document}
 \input{%s}

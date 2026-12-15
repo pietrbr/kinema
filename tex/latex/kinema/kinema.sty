@@ -12,7 +12,7 @@
 % figure is listed in \jobname.knpdf and replaced by the SVG that the build makes
 % from it in \knoutdir, because dvisvgm cannot read PDF files on its own.
 \def\kn@driver{pgfsys-dvisvgm.def}
-% Writes the note source of each slide to \jobname.knnotes for the notes PDF.
+% Writes the note source of each slide, under its section, to \jobname.knnotes for the notes PDF.
 % A note inside a frame is in \beamer@notes and \beamer@noteitems. A note after
 % \end{frame} is only in the body of \insertnote. Overlay steps that repeat the
 % note of the step before write nothing.
@@ -20,6 +20,7 @@
 \def\kn@probe{\in@\beamer@notes}
 \def\kn@lastnote{}
 \def\kn@lastframe{0}
+\def\kn@lastsection{0}
 \def\kn@savenote{%
 	\expandafter\kn@grab\insertnote
 	\expandafter\kn@probe\expandafter{\kn@raw}%
@@ -33,6 +34,12 @@
 	\edef\kn@body{\detokenize\expandafter{\kn@text}\detokenize\expandafter{\kn@items}}%
 	\edef\kn@thisnote{\the\kn@frame|\kn@body}%
 	\ifx\kn@body\@empty\else\ifx\kn@thisnote\kn@lastnote\else
+		\ifnum\c@section=\kn@lastsection\relax\else
+			\protected@edef\kn@title{\secname}%
+			\immediate\write\kn@notesout{\string\knsection{\unexpanded\expandafter{\kn@title}}}%
+			\xdef\kn@lastsection{\the\c@section}%
+			\gdef\kn@lastframe{0}%
+		\fi
 		\ifnum\kn@frame=\kn@lastframe\relax\else
 			\protected@edef\kn@title{\insertframetitle}%
 			\immediate\write\kn@notesout{\string\knframe{\the\c@framenumber}%

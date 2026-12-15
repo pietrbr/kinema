@@ -453,8 +453,9 @@ window.
 
 With the \cmd{notes} option, if any slide has a note, the build also writes
 \cmd{talk-notes.pdf}. It is a
-letter-size document with a heading for each slide that has a note, with the frame
-number and title, and the note text below. Overlay steps with different notes give
+letter-size document with a section heading for each Beamer section and a
+subsection heading for each slide that has a note, with the frame number and title,
+and the note text below. A section without notes gets no heading. Overlay steps with different notes give
 one paragraph each. The notes PDF uses \cmd{pdflatex}, or \cmd{lualatex} if the deck
 asks for LuaTeX, with the \cmd{article} class and \cmd{beamerarticle}, \cmd{amsmath}, \cmd{amssymb}, and
 \cmd{xcolor}. A macro from your preamble in a note does not work there. If the
